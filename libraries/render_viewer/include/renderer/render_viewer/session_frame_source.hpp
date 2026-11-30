@@ -4,7 +4,9 @@
 #include <renderer/render_viewer/application.hpp>
 
 #include <concepts>
+#include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <stop_token>
 #include <utility>
 
@@ -16,6 +18,7 @@ template<class S>
 concept ViewerSession = render_execution::RenderSessionFor<S, gpu::SubmittedRGB32fImage> && requires(const S& source)
 {
     SourceInfo{source.context(), source.context_lifetime()};
+    { source.frame_slot_count() } -> std::convertible_to<std::uint32_t>;
 };
 
 template<ViewerSession S>
@@ -24,7 +27,13 @@ class SessionFrameSource final : public FrameSource
 public:
     // セッションを最終的な所有先に直接構築し，移動不能なレンダラも扱えるようにする
     template<class... Args> requires std::constructible_from<S, Args...>
-    explicit SessionFrameSource(Args&&... args) : session_(std::forward<Args>(args)...) {}
+    explicit SessionFrameSource(Args&&... args) : session_(std::forward<Args>(args)...) 
+    {
+        if(session_.frame_slot_count() < 2)
+        {
+            throw std::invalid_argument("The viewer requires at least two frame slots");
+        }
+    }
 
     [[nodiscard]] SourceInfo info() const override
     {

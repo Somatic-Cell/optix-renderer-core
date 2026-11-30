@@ -74,6 +74,7 @@ public:
     [[nodiscard]] CUcontext context() const noexcept;
     [[nodiscard]] std::shared_ptr<const void> context_lifetime() const;
     [[nodiscard]] ImageExtent extent() const noexcept;
+    [[nodiscard]] std::uint32_t frame_slot_count() const noexcept;
     [[nodiscard]] SessionStatistics statistics() const noexcept;
 private:
     struct Impl;

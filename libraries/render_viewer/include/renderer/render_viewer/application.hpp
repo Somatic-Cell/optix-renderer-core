@@ -22,6 +22,7 @@ struct SourceInfo
 
 // このクラスはビューワのワーカースレッドが生成，操作，破棄する．
 // 取得した画像ハンドルは,スレッドに渡して保持できる
+// FrameSlot は 2 つ以上必要
 class FrameSource
 {
 public:
@@ -34,7 +35,7 @@ public:
 
     // 空きがないときにワーカーが呼ぶ．停止のリクエストが届けば待機から戻る
     virtual void wait_for_frame_slot(std::stop_token stop) = 0;
-    
+
     // 最新の未取得の画像を一度だけ渡す．未取得の画像がなければ空のまま返す
     [[nodiscard]] virtual std::optional<gpu::SubmittedRGB32fImage> take_latest_image() = 0;
     virtual task_execution::MaintenanceStatus collect() = 0;

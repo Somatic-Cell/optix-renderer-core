@@ -25,10 +25,10 @@ namespace renderer::triangle
         SessionOptions options;
         options.optix_validation = environment.validation;
 
-        if(options.frame_slots < 2)
-        {
-            throw std::invalid_argument("Triangle viewer requires at least two frame slots");
-        }
+        // if(options.frame_slots < 2)
+        // {
+        //     throw std::invalid_argument("Triangle viewer requires at least two frame slots");
+        // }
         
         return std::make_unique<render_viewer::SessionFrameSource<RenderSession>>(
             environment.device, module_path(environment.module_directory), options,

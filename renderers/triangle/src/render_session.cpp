@@ -289,5 +289,6 @@ void RenderSession::wait_idle() { impl_->wait_idle(); static_cast<void>(impl_->c
 CUcontext RenderSession::context() const noexcept { return impl_->cuda_->handle(); }
 std::shared_ptr<const void> RenderSession::context_lifetime() const { return impl_->cuda_; }
 ImageExtent RenderSession::extent() const noexcept { return impl_->options_.extent; }
+std::uint32_t RenderSession::frame_slot_count() const noexcept {return impl_->options_.frame_slots; }
 SessionStatistics RenderSession::statistics() const noexcept { return impl_->statistics_; }
 }
