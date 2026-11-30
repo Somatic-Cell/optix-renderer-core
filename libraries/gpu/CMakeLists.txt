@@ -1,4 +1,4 @@
-add_library(renderer_gpu STATIC src/image_readback.cpp)
+add_library(renderer_gpu STATIC src/image_readback.cpp src/outout_frame_pool.cpp)
 add_library(renderer::gpu ALIAS renderer_gpu)
 renderer_configure_host(renderer_gpu)
 target_include_directories(renderer_gpu PUBLIC
@@ -7,6 +7,7 @@ target_include_directories(renderer_gpu PUBLIC
 target_link_libraries(renderer_gpu PUBLIC
     renderer::image_types
     cuda_driver_wrapper::cuda_driver_wrapper
+    PRIVATE Threads::Threads
 )
 
 if(BUILD_TESTING)

@@ -43,7 +43,7 @@ CUdevice initialize_cli_device(
     );
 
     log << "GPU: " << info.name << " (compute capability " 
-        << info.compute_capability_major << '.' << info.compute_capability_minor
+        << info.compute_capability_major << '.' << info.compute_capability_minor << ")\n"
         << "CUDA driver API version: " << version << '\n'
         << "OptiX validation: " << (settings.optix_validation ? "enabled" : "disabled") << '\n';
 

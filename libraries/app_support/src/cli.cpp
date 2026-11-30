@@ -118,13 +118,13 @@ int run(
             std::cout   << "Usage: " << executable_name; 
             
             if(mode == Mode::batch) 
-                std::cout << "--config FILE";
+                std::cout << " --config FILE";
             
-            std::cout   << "[--modules DIRECTORY] [-h|--help]\n"
-                        << "--modules overrides the module directory selected by CMake.\n"
-                        << "Command-line paths are relative to the working directory.\n";
+            std::cout   << " [--modules DIRECTORY] [-h|--help]\n"
+                        << " --modules overrides the module directory selected by CMake.\n"
+                        << " Command-line paths are relative to the working directory.\n";
             if(mode == Mode::batch) 
-                std::cout << "Json output paths are relative to the configuration file.\n";
+                std::cout << " Json output paths are relative to the configuration file.\n";
 
             return EXIT_SUCCESS;
         }

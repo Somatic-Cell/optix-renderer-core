@@ -38,7 +38,7 @@ void bind_schema_version(Fields& fields)
     fields.required("schema_version", version);
     if(version != supported_version)
     {
-        throw std::invalid_argument("schema version: unsupported schema version; expected" + std::to_string(supported_version));
+        throw std::invalid_argument("schema version: unsupported schema version; expected " + std::to_string(supported_version));
     }
 }
 
