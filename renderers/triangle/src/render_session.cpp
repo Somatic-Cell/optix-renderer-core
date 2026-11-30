@@ -58,7 +58,7 @@ struct ParameterSlot
     cdw::PinnedHostBuffer upload;
 
     explicit ParameterSlot(CUcontext context)
-    : parameters(context, sizeof(LaunchParams)), upload(conetxt, sizeof(LaunchParams)) {}
+    : parameters(context, sizeof(LaunchParams)), upload(context, sizeof(LaunchParams)) {}
 };
 }
 
@@ -77,7 +77,7 @@ struct RenderSession::Impl
     cdw::PinnedHostBuffer sbt_upload_;
     cdw::Event initialized_;
     gpu::OutputFramePool frames_;
-    std::Vector<ParameterSlot> parameters_;
+    std::vector<ParameterSlot> parameters_;
     OptixShaderBindingTable sbt_{};
     SessionStatistics statistics_{};
     bool pending_ = false;

@@ -1,4 +1,4 @@
-add_library(renderer_gpu STATIC src/image_readback.cpp src/outout_frame_pool.cpp)
+add_library(renderer_gpu STATIC src/image_readback.cpp src/output_frame_pool.cpp)
 add_library(renderer::gpu ALIAS renderer_gpu)
 renderer_configure_host(renderer_gpu)
 target_include_directories(renderer_gpu PUBLIC

@@ -26,7 +26,7 @@ struct FrameStorage
     std::uint64_t sequence_ = 0;
 
     FrameStorage(std::shared_ptr<cdw::RetainPrimaryContext> context, std::size_t bytes)
-        :   context_(std::move(conetxt)), 
+        :   context_(std::move(context)), 
             pixels_(context_->handle(), bytes),
             completed_(
                 context_->handle(), 
@@ -34,7 +34,7 @@ struct FrameStorage
                 | static_cast<unsigned int>(CU_EVENT_BLOCKING_SYNC) 
             ) {}
     
-    bool gpu_finished() const {return sequence_ == 0 || cdw::is_stream_ready(completed_); }
+    bool gpu_finished() const {return sequence_ == 0 || cdw::is_event_ready(completed_); }
 };
 
 class FrameSlotWaiter
@@ -61,6 +61,7 @@ public:
             {
                 const auto& frame = *slot;
                 const bool unleased = slot.use_count() == 1;
+                if (unleased) has_unleased_slot = true;
                 if(frame.gpu_finished())
                 {
                     if(unleased) return true;
@@ -128,12 +129,12 @@ private:
     }
 
     std::mutex mutex_;
-    std::condition_variable changed_;
-    std::condition_variable requested_;
+    std::condition_variable_any changed_;
+    std::condition_variable_any requested_;
 
     std::shared_ptr<FrameStorage> watching_;
     std::exception_ptr error_;
-    wtd::jthread worker_;
+    std::jthread worker_;
 };
 
 struct FrameLease
@@ -185,7 +186,7 @@ struct OutputFramePool::Impl
 
         const auto bytes = required_image_bytes(extent.width, extent.height, stride_, sizeof(RGB32f));
         slots_.reserve(slot_count);
-        for(std::uint32_t i = 0; < i < slot_count; ++i)
+        for(std::uint32_t i = 0; i < slot_count; ++i)
         {
             slots_.push_back(std::make_shared<FrameStorage>(context, bytes));
         }
@@ -202,7 +203,7 @@ OutputFramePool::OutputFramePool(
     cdw::Stream& stream,
     ImageExtent extent,
     std::uint32_t slot_count
-)
+) : impl_(std::make_unique<Impl>(context, stream, extent, slot_count))
 {
 }
 
@@ -252,7 +253,7 @@ bool OutputFramePool::try_submit(const std::function<void(std::size_t, DeviceRGB
         throw std::overflow_error("Render sequence exhausted");
     }
 
-    for (std::size_t index = 0; index < impl_->slots_.size() ++index)
+    for (std::size_t index = 0; index < impl_->slots_.size(); ++index)
     {
         const auto& slot = impl_->slots_[index];
         if(slot.use_count() != 1) continue;
@@ -260,7 +261,7 @@ bool OutputFramePool::try_submit(const std::function<void(std::size_t, DeviceRGB
         try
         {
             if (!slot->gpu_finished()) continue;
-            impl_->pending = true;
+            impl_->pending_ = true;
             write(index, impl_->view(*slot));
             cdw::record_event(slot->completed_, impl_->stream_);
         }
@@ -321,13 +322,9 @@ void OutputFramePool::wait_idle()
         }
     }
 
-    if(impl_->failed_)
-    {
-        cdw::synchronize_stream(impl_->stream_);
-        impl_->pending_ = false;
-        if(event_error) std::rethrow_exception(event_error);
-    }
-
+    if(impl_->failed_) cdw::synchronize_stream(impl_->stream_);
+    impl_->pending_ = false;
+    if(event_error) std::rethrow_exception(event_error);
 }
 
 } // namespace renderer::gpu

@@ -22,7 +22,7 @@ class OutputFramePool final
 public:
     // stream は借用する．プールの破棄が終わるまで同じストリームを維持する
     OutputFramePool(
-        std::shared_ptr<cuda_driver_wrapper>RetainPrimaryContext> context,
+        std::shared_ptr<cuda_driver_wrapper::RetainPrimaryContext> context,
         cuda_driver_wrapper::Stream& stream, 
         ImageExtent extent,
         std::uint32_t slot_count
