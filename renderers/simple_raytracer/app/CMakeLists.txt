@@ -1,4 +1,4 @@
-renderer_add_application(simple_reaytracer_cli
+renderer_add_application(simple_raytracer_cli
     SOURCES main.cpp
     LINK
         renderer::simple_raytracer

@@ -14,9 +14,10 @@ __constant__ renderer::simple_raytracer::LaunchParams params{};
 extern "C" __global__ void __raygen__camera()
 {
     const uint3 index = optixGetLaunchIndex();
-    // レイ生成には各画素の中心のラスタ座標を渡す．
+    // レイ生成には各画素の中心を [0, 1] に正規化した画像座標を渡す．
     const auto ray = renderer::camera::generate_ray(params.camera,
-        static_cast<float>(index.x) + 0.5f, static_cast<float>(index.y) + 0.5f);
+        (static_cast<float>(index.x) + 0.5f) / static_cast<float>(params.width),
+        (static_cast<float>(index.y) + 0.5f) / static_cast<float>(params.height));
     unsigned int r = 0;
     unsigned int g = 0;
     unsigned int b = 0;

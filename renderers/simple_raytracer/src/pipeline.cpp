@@ -45,12 +45,12 @@ std::array<OptixProgramGroupDesc, 3> program_descriptions(OptixModule module)
     descriptions[0].raygen.entryFunctionName = "__raygen__camera";
 
     descriptions[1].kind = OPTIX_PROGRAM_GROUP_KIND_MISS;
-    descriptions[1].raygen.module = module;
-    descriptions[1].raygen.entryFunctionName = "__miss__background";
+    descriptions[1].miss.module = module;
+    descriptions[1].miss.entryFunctionName = "__miss__background";
     
     descriptions[2].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
-    descriptions[2].raygen.module = module;
-    descriptions[2].raygen.entryFunctionName = "__closesthit__triangle";
+    descriptions[2].hitgroup.moduleCH = module;
+    descriptions[2].hitgroup.entryFunctionNameCH = "__closesthit__triangle";
 
     return descriptions;
 }

@@ -311,13 +311,13 @@ struct RenderSession::Impl
                 // 投入中の失敗では，完了イベントが記録されていない可能性がある
                 cuda::synchronize_stream(stream_);
             }
-            else 
+            else
             {
                 if (statistics_.render_launches == 0)
                 {
                     cuda::synchronize_event(initialized_);
-                    frames_.wait_idle();
                 }
+                frames_.wait_idle();
             }
 
             pending_ = false;
