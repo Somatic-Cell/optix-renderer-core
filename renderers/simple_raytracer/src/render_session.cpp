@@ -2,7 +2,7 @@
 #include <renderer/gpu/output_frame_pool.hpp>
 #include <renderer/optix_backend/device_context.hpp>
 #include <renderer/optix_backend/error.hpp>
-#include <image_types/image_layout.hpp>
+#include <renderer/image_types/image_layout.hpp>
 #include "pipeline.hpp"
 #include "launch_params.hpp"
 #include <cuda_driver_wrapper/context.hpp>
@@ -35,14 +35,14 @@ namespace renderer::simple_raytracer
 namespace cuda = cuda_driver_wrapper;
 namespace {
 
-struct alignas(OTPIX_SBT_RECORD_ALIGNMENT) SbtRecord
+struct alignas(OPTIX_SBT_RECORD_ALIGNMENT) SbtRecord
 {
     char header[OPTIX_SBT_RECORD_HEADER_SIZE];
 };
 
 static_assert(sizeof(SbtRecord) % OPTIX_SBT_RECORD_ALIGNMENT == 0);
 static_assert(std::is_trivially_copyable_v<LaunchParams>);
-static_assert(std::is_trivially_layout_v<LaunchParams>);
+static_assert(std::is_standard_layout_v<LaunchParams>);
 static_assert(sizeof(float3) == 3 * sizeof(float));
 
 SessionOptions checked_options(SessionOptions options)
@@ -117,7 +117,7 @@ struct RenderSession::Impl
         camera_(camera::prepare_camera(options_.camera, options_.extent)),
         cuda_(retain(device)),
         optix_(cuda_->handle(), options_.optix_validation), 
-        stream_(cuda->handle()),
+        stream_(cuda_->handle()),
         initialized_(cuda_->handle(), static_cast<unsigned int>(CU_EVENT_DISABLE_TIMING) | static_cast<unsigned int>(CU_EVENT_BLOCKING_SYNC)),
         frames_(cuda_, stream_, options_.extent, options_.frame_slots)
     {
@@ -141,7 +141,7 @@ struct RenderSession::Impl
             // 頂点，SBT の作成とアップロード
             // 初期化
             // アップロード先
-            vertices_ = cuda::DeviceBuffer(conetxt, 3 * sizeof(float3));
+            vertices_ = cuda::DeviceBuffer(context, 3 * sizeof(float3));
             sbt_buffer_ = cuda::DeviceBuffer(context, 3 * sizeof(SbtRecord));
             // アップロード時に使う Pinned Buffer
             vertex_upload_ = cuda::PinnedHostBuffer(context, vertices_.size_bytes());
@@ -149,9 +149,11 @@ struct RenderSession::Impl
 
             // メッシュの定義
             const std::array<float3, 3> vertices{
-                {-0.75f, -0.65f, 0.0f}, 
-                {0.75f, -0.65f, 0.0f}, 
-                {0.0f, 0.75f, 0.0f}
+                {
+                    {-0.75f, -0.65f, 0.0f}, 
+                    {0.75f, -0.65f, 0.0f}, 
+                    {0.0f, 0.75f, 0.0f}
+                }
             };
 
             // Pinned memory にコピー
@@ -162,7 +164,7 @@ struct RenderSession::Impl
             unsigned int flags = static_cast<unsigned int>(OPTIX_GEOMETRY_FLAG_DISABLE_ANYHIT);
 
             OptixBuildInput input{};
-            input.type      = OPTIX_INPUT_TYPE_TRIANGLES;
+            input.type      = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
             input.triangleArray.vertexFormat = OPTIX_VERTEX_FORMAT_FLOAT3;
             input.triangleArray.vertexStrideInBytes = sizeof(float3);
             input.triangleArray.numVertices = 3;
@@ -182,12 +184,12 @@ struct RenderSession::Impl
             // build の設定で input の gas を作ったときのメモリ使用量を計算
             optix_backend::check_optix(
                 optixAccelComputeMemoryUsage(
-                    optix.handle(), &build, &input, 1, &sizes
+                    optix_.handle(), &build, &input, 1, &sizes
                 ),
                 "optixAccelComputeMemoryUsage"
             );
 
-            gas_ = cuda::DeviceBuffer(context, sizes.outputSizesInBytes);
+            gas_ = cuda::DeviceBuffer(context, sizes.outputSizeInBytes);
             scratch_ = cuda::DeviceBuffer(context, sizes.tempSizeInBytes);
 
             std::array<SbtRecord, 3> records{};
@@ -216,7 +218,7 @@ struct RenderSession::Impl
             sbt_.hitgroupRecordCount = 1;
 
             statistics_.frame_allocations = options_.frame_slots;
-            parameters_.reserve(options_.flame_slots);
+            parameters_.reserve(options_.frame_slots);
 
             for(std::uint32_t i = 0; i < options_.frame_slots; ++i)
             {
@@ -264,12 +266,13 @@ struct RenderSession::Impl
                     reinterpret_cast<RGB32f*>(frames_.pixel_address(index)),
                     options_.extent.width,
                     options_.extent.height,
+                    traversable,
                     camera_
                 };
 
                 std::memcpy(slot.upload.bytes().data(), &params, sizeof(params));
 
-                cuda::copy_device_to_host_async(
+                cuda::copy_host_to_device_async(
                     slot.parameters.view(),
                     slot.upload.view(),
                     stream_
@@ -295,7 +298,7 @@ struct RenderSession::Impl
         }
     } 
 
-    ~Impl() noexcept { drain_noexcept() }; 
+    ~Impl() noexcept { drain_noexcept(); }
 
     void wait_idle()
     {
@@ -388,11 +391,11 @@ struct RenderSession::Impl
         const bool submitted = frames_.try_submit([this](std::size_t index, gpu::DeviceRGB32fImageView image)
         {
             pending_ = true;
-            cdw::ScopedCurrentContext current(cuda_->handle());
+            cuda::ScopedCurrentContext current(cuda_->handle());
             if (options_.diagnose_unwritten_pixels)
             {
-                cdw::fill_device_bytes_async(image.memory, 0xff, stream_);
-                ++statistics_.diagnostic_clears;
+                cuda::fill_device_bytes_async(image.memory, 0xff, stream_);
+                ++statistics_.diagnostics_clears;
             }
             const auto& parameters = parameters_[index].parameters;
             optix_backend::check_optix(optixLaunch(
@@ -485,7 +488,7 @@ std::shared_ptr<const void> RenderSession::context_lifetime() const
 
 ImageExtent RenderSession::extent() const noexcept
 {
-    return impl_->options_.extent();
+    return impl_->options_.extent;
 }
 
 std::uint32_t RenderSession::frame_slot_count() const noexcept

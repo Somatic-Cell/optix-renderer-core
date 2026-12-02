@@ -10,26 +10,26 @@ namespace
 OptixPipelineCompileOptions compile_options()
 {
     OptixPipelineCompileOptions options{};
-    options.useMotionBlur = false;
+    options.usesMotionBlur = false;
     options.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_GAS;
     options.numPayloadValues = 3;
     options.numAttributeValues = 2;
     options.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
     options.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
     options.pipelineLaunchParamsVariableName = "params";
-    options.usePrimitiveTypeFlags = static_cast<unsigned int>(OPTIX_PRIMITIVE_TYPE_FLAG_TRIANGLE);
+    options.usesPrimitiveTypeFlags = static_cast<unsigned int>(OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE);
     return options;
 }
 
 OptixModuleCompileOptions module_options()
 {
     OptixModuleCompileOptions options{};
-    options.optLevel    = OPTIX_COMPILE_OPTIMIZATION_DEFALT;
+    options.optLevel    = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
     options.debugLevel  = OPTIX_COMPILE_DEBUG_LEVEL_MINIMAL;
     return options;
 }
 
-OptixPipelineLinkOptions module_options()
+OptixPipelineLinkOptions link_options()
 {
     OptixPipelineLinkOptions options{};
     options.maxTraceDepth = 1;
@@ -38,17 +38,17 @@ OptixPipelineLinkOptions module_options()
 
 std::array<OptixProgramGroupDesc, 3> program_descriptions(OptixModule module)
 {
-    std::array<OptixProgramDesc, 3> descriptions{};
+    std::array<OptixProgramGroupDesc, 3> descriptions{};
 
-    descriptions[0].kine = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
+    descriptions[0].kind = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
     descriptions[0].raygen.module = module;
     descriptions[0].raygen.entryFunctionName = "__raygen__camera";
 
-    descriptions[1].kine = OPTIX_PROGRAM_GROUP_KIND_MISS;
+    descriptions[1].kind = OPTIX_PROGRAM_GROUP_KIND_MISS;
     descriptions[1].raygen.module = module;
-    descriptions[1].raygen.entryFunctionName = "__miss_background";
+    descriptions[1].raygen.entryFunctionName = "__miss__background";
     
-    descriptions[2].kine = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    descriptions[2].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
     descriptions[2].raygen.module = module;
     descriptions[2].raygen.entryFunctionName = "__closesthit__triangle";
 

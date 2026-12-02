@@ -25,10 +25,10 @@ struct RenderConfig
 
 void from_json(const nlohmann::json& document, RendererSettings& value);
 void to_json(nlohmann::json& document, const RendererSettings& value);
-void from_json(const nlohmann::json& document, RendererConfig& value);
-void to_json(nlohmann::json& document, const RendererConfig& value);
+void from_json(const nlohmann::json& document, RenderConfig& value);
+void to_json(nlohmann::json& document, const RenderConfig& value);
 
 [[nodiscard]] RenderConfig load_render_config(const std::filesystem::path& path);
-void save_render_config(cosnt std::filesystem::path& path, const RenderConfig& config);
+void save_render_config(const std::filesystem::path& path, const RenderConfig& config);
 
 } // namespace renderer::simple_raytracer

@@ -43,8 +43,8 @@ struct VectorCodec
 constexpr auto pose_fields = [](auto& fields, auto& value)
 {
     fields.field("position",    value.position, VectorCodec{});
-    fields.field("target",      value.position, VectorCodec{});
-    fields.field("up",          value.position, VectorCodec{});
+    fields.field("target",      value.target, VectorCodec{});
+    fields.field("up",          value.up, VectorCodec{});
 };
 
 struct PoseCodec

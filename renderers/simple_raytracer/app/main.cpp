@@ -4,7 +4,7 @@
 #include <renderer/image_processing/output_transform.hpp>
 #include <renderer/simple_raytracer/config.hpp>
 #include <renderer/simple_raytracer/render_session.hpp>
-#include <cuda_deriver_wrapper/stream.hpp>
+#include <cuda_driver_wrapper/stream.hpp>
 
 #include <cstdlib>
 #include <filesystem>
@@ -48,7 +48,7 @@ int render_image(
     options.optix_validation = config.device.optix_validation;
     rt::RenderSession session(device, scene_module, options);
 
-    cdw::Stream output_stream(session.context());
+    cuda::Stream output_stream(session.context());
     processing::OutputTransform transform(session.context(), output_module);
     if (!session.try_advance()) throw std::logic_error("First render has no free slot");
     auto frame = session.take_latest_image();

@@ -1,6 +1,7 @@
 add_library(renderer_app_support STATIC
     src/cli.cpp
     src/config_json.cpp
+    src/camera_json.cpp
 )
 add_library(renderer::app_support ALIAS renderer_app_support)
 renderer_configure_host(renderer_app_support)

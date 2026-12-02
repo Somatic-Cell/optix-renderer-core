@@ -56,12 +56,12 @@ void pinhole_projection()
     camera::Settings settings;
     settings.projection = camera::Pinhole{90.0f};
     const auto prepared = camera::prepare_camera(settings, {400, 200});
-    const auto center = camera::generate_ray(prepared, 200.0f, 100.0f);
+    const auto center = camera::generate_ray(prepared, 0.5f, 0.5f);
     require_near(center.origin, {0.0f, 0.0f, 2.0f}, "Pinhole origin");
     require_near(center.direction, {0.0f, 0.0f, -1.0f}, "Pinhole center direction");
 
     const auto upper_left = camera::generate_ray(prepared, 0.0f, 0.0f);
-    const auto lower_right = camera::generate_ray(prepared, 400.0f, 200.0f);
+    const auto lower_right = camera::generate_ray(prepared, 1.0f, 1.0f);
     const float inverse_length = 1.0f / std::sqrt(6.0f);
     require_near(upper_left.origin, center.origin, "Pinhole shares one origin");
     require_near(upper_left.direction,
@@ -70,10 +70,10 @@ void pinhole_projection()
         math::vec3f{2.0f, -1.0f, -1.0f} * inverse_length, "Pinhole lower-right ray");
     require_near(math::length(upper_left.direction), 1.0f, "Pinhole ray is normalized");
 
-    const auto top = camera::generate_ray(prepared, 200.0f, 0.0f);
+    const auto top = camera::generate_ray(prepared, 0.5f, 0.0f);
     require_near(top.direction.y / -top.direction.z, 1.0f, "Vertical FOV is measured vertically");
     const auto narrow = camera::prepare_camera(settings, {100, 200});
-    const auto narrow_top = camera::generate_ray(narrow, 50.0f, 0.0f);
+    const auto narrow_top = camera::generate_ray(narrow, 0.5f, 0.0f);
     require_near(narrow_top.direction, top.direction, "Aspect ratio preserves vertical FOV");
 }
 
@@ -82,7 +82,7 @@ void orthographic_projection()
     camera::Settings settings;
     settings.projection = camera::Orthographic{};
     const auto prepared = camera::prepare_camera(settings, {800, 600});
-    const auto center = camera::generate_ray(prepared, 400.0f, 300.0f);
+    const auto center = camera::generate_ray(prepared, 0.5f, 0.5f);
     require_near(center.origin, settings.pose.position, "Orthographic center origin");
     require_near(center.direction, {0.0f, 0.0f, -1.0f}, "Orthographic center direction");
 
@@ -90,7 +90,7 @@ void orthographic_projection()
     for (const auto raster : {math::vec2f{0.5f, 0.5f}, math::vec2f{123.25f, 456.75f},
              math::vec2f{799.5f, 599.5f}})
     {
-        const auto ray = camera::generate_ray(prepared, raster.x, raster.y);
+        const auto ray = camera::generate_ray(prepared, raster.x / 800.0f, raster.y / 600.0f);
         const float old_x = (2.0f * raster.x / 800.0f - 1.0f) * (800.0f / 600.0f);
         const float old_y = 1.0f - 2.0f * raster.y / 600.0f;
         require_near(ray.origin, {old_x, old_y, 2.0f}, "Legacy orthographic framing");
@@ -105,7 +105,7 @@ void camera_pose()
     camera::Settings settings;
     settings.pose = {{3.0f, 4.0f, 5.0f}, {-1.0f, 2.0f, -3.0f}, {0.0f, 2.0f, 0.0f}};
     const auto prepared = camera::prepare_camera(settings, {200, 200});
-    const auto center = camera::generate_ray(prepared, 100.0f, 100.0f);
+    const auto center = camera::generate_ray(prepared, 0.5f, 0.5f);
     const math::vec3f expected_forward = math::vec3f{-4.0f, -2.0f, -8.0f} / std::sqrt(84.0f);
     require_near(center.origin, settings.pose.position, "Pose controls ray origin");
     require_near(center.direction, expected_forward, "Pose center points toward target");
@@ -127,8 +127,6 @@ void invalid_settings()
 {
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float infinity = std::numeric_limits<float>::infinity();
-    rejects([] { static_cast<void>(camera::prepare_camera({}, {0, 10})); }, "width");
-    rejects([] { static_cast<void>(camera::prepare_camera({}, {10, 0})); }, "height");
     for (const float fov : {0.0f, -1.0f, 180.0f, 181.0f, nan, infinity})
     {
         camera::Settings settings;
@@ -167,7 +165,7 @@ void numeric_limits()
     settings.pose.position = {largest, 0.0f, 0.0f};
     settings.pose.target = {-largest, 0.0f, 0.0f};
     const auto prepared = camera::prepare_camera(settings, {10, 10});
-    require_near(camera::generate_ray(prepared, 5.0f, 5.0f).direction,
+    require_near(camera::generate_ray(prepared, 0.5f, 0.5f).direction,
         {-1.0f, 0.0f, 0.0f}, "Pose preparation avoids float subtraction overflow");
 
     settings = {};

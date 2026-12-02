@@ -43,12 +43,13 @@ struct SessionStatistics
 
 class RenderSession final
 {
+public:
     using Report = std::function<void(std::string)>;
     RenderSession(
         CUdevice                        device, 
         const std::filesystem::path&    module,
         const SessionOptions&           options = {},
-        Report                          report = {};
+        Report                          report = {}
     );
 
     ~RenderSession() noexcept;

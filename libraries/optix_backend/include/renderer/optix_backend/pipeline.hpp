@@ -12,7 +12,7 @@ struct PipelineStackDepths
 {
     unsigned int max_continuation_callable_depth    = 0;
     unsigned int max_direct_callable_depth          = 0;
-    unsigned int max_traversable_graph_depth        = 0;
+    unsigned int max_traversable_graph_depth        = 1;
 };
 
 // プログラム群と，それらとリンクした OptiX pipeline を所有する

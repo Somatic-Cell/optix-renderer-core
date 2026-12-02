@@ -33,7 +33,7 @@ struct Settings
     Projection projection = Pinhole{};
 };
 
-
+// 呼び出し側は，extent の幅と高さが正であることを保証すること
 [[nodiscard]] Camera prepare_camera(const Settings& settings, ImageExtent extent);
 
 } // namespace renderer::camera

@@ -56,7 +56,7 @@ Camera prepare_camera(
 
     const auto position = math::vector_cast<double>(settings.pose.position);
     const auto view = math::vector_cast<double>(settings.pose.target) - position;
-    const auto up_hint = math::vector_cast<double>(settings.pose.position);
+    const auto up_hint = math::vector_cast<double>(settings.pose.up);
 
     math::vec3d forward;
     if(!math::try_normalize(view, forward))
@@ -112,7 +112,7 @@ Camera prepare_camera(
         
         if(!math::is_all_finite(origin_bound))
         {
-            throw std::invalid_argument("Camera orthographic ray origin exceed the float range");
+            throw std::invalid_argument("Camera orthographic ray origins exceed the float range");
         }
     }
 

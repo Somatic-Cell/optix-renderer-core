@@ -42,7 +42,7 @@ static_assert(std::is_standard_layout_v<Camera>);
 {
     // [-1, 1]^2 上の位置
     const float x = 2.0f * u - 1.0f;
-    const float y = 1.0f - 2.0f - v;
+    const float y = 1.0f - 2.0f * v;
 
     // 実世界上の 3次元座標
     const auto offset = 

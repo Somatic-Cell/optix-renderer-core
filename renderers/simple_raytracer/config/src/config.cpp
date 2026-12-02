@@ -65,7 +65,7 @@ void to_json(nlohmann::json& document, const RendererSettings& value)
 }
 
 
-void from_json(const nlohmann::json& document, RendererConfig& value)
+void from_json(const nlohmann::json& document, RenderConfig& value)
 {
     RenderConfig candidate;
     config_io::read_json_fields_in_place(document, candidate, config_fields);
@@ -73,7 +73,7 @@ void from_json(const nlohmann::json& document, RendererConfig& value)
     value = std::move(candidate);
 }
 
-void to_json(nlohmann::json& document, const RendererConfig& value)
+void to_json(nlohmann::json& document, const RenderConfig& value)
 {
     validate_outout_dimensions(value);
     document = config_io::write_json_fields(value, config_fields);
@@ -83,7 +83,7 @@ RenderConfig load_render_config(const std::filesystem::path& path)
 {
     return app_support::load_config_file<RenderConfig>(path);
 }
-void save_render_config(cosnt std::filesystem::path& path, const RenderConfig& config)
+void save_render_config(const std::filesystem::path& path, const RenderConfig& config)
 {
     app_support::save_config_file(path, config);
 }
