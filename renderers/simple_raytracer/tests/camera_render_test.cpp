@@ -1,0 +1,152 @@
+#include <renderer/simple_raytracer/render_session.hpp>
+
+#include <cuda_driver_wrapper/device.hpp>
+#include <cuda_driver_wrapper/device_memory.hpp>
+#include <cuda_driver_wrapper/event.hpp>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <numbers>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <variant>
+
+#ifndef RENDERER_MODULE_DIRECTORY
+#error RENDERER_MODULE_DIRECTORY is required
+#endif
+
+namespace
+{
+
+namespace camera = renderer::camera;
+namespace cdw = cuda_driver_wrapper;
+
+struct Case
+{
+    const char* name;
+    camera::Projection projection;
+    float x;
+    float y;
+    float z;
+};
+
+struct PixelPosition
+{
+    std::uint32_t x;
+    std::uint32_t y;
+};
+
+struct ExpectedPixel
+{
+    std::array<double, 3> color;
+    bool hits_triangle;
+};
+
+void require(bool condition, const std::string& message)
+{
+    if (!condition) throw std::runtime_error(message);
+}
+
+ExpectedPixel expected_pixel(const Case& test, renderer::ImageExtent extent, PixelPosition pixel)
+{
+    // この試験では視線を Z 軸に平行に固定する．期待値はカメラ実装を呼ばず，
+    // 投影の式から三角形のある z = 0 平面との交点を直接求める．
+    double half_height;
+    if (const auto* orthographic = std::get_if<camera::Orthographic>(&test.projection))
+    {
+        half_height = static_cast<double>(orthographic->vertical_extent) / 2.0;
+    }
+    else
+    {
+        const double fov = std::get<camera::Pinhole>(test.projection).vertical_fov_degrees;
+        half_height = std::abs(static_cast<double>(test.z))
+            * std::tan(fov * std::numbers::pi_v<double> / 360.0);
+    }
+    const double nx = 2.0 * (pixel.x + 0.5) / extent.width - 1.0;
+    const double ny = 1.0 - 2.0 * (pixel.y + 0.5) / extent.height;
+    const double aspect = static_cast<double>(extent.width) / extent.height;
+    // -Z 側から +Z を向く場合も Y-up を保つので，画面の右方向はワールドの -X になる．
+    const double right_x = test.z > 0.0f ? 1.0 : -1.0;
+    const double x = test.x + right_x * nx * aspect * half_height;
+    const double y = test.y + ny * half_height;
+
+    // 頂点 (-0.75, -0.65)，(0.75, -0.65)，(0, 0.75) の重心座標．
+    const double blue = (y + 0.65) / 1.4;
+    const double green = (1.0 - blue) / 2.0 + x / 1.5;
+    const double red = 1.0 - green - blue;
+    const bool hit = red >= 0.0 && green >= 0.0 && blue >= 0.0;
+    return hit ? ExpectedPixel{{red, green, blue}, true}
+               : ExpectedPixel{{0.02, 0.03, 0.05}, false};
+}
+
+void check_case(CUdevice device, const Case& test)
+{
+    renderer::simple_raytracer::SessionOptions options;
+    options.extent = {96, 64};
+    options.camera.pose = {{test.x, test.y, test.z}, {test.x, test.y, 0.0f}, {0.0f, 1.0f, 0.0f}};
+    options.camera.projection = test.projection;
+    options.optix_validation = true;
+    renderer::simple_raytracer::RenderSession session(device,
+        renderer::simple_raytracer::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
+    require(session.try_advance(), std::string(test.name) + ": initial render was rejected");
+    const auto frame = session.take_latest_image();
+    require(frame.has_value(), std::string(test.name) + ": no image was published");
+    cdw::synchronize_event(frame->completion_event());
+
+    // 中心，左右，上下，背景を調べる．三角形の辺から離した画素を選ぶ．
+    constexpr std::array<PixelPosition, 7> samples{{
+        {48, 32}, {36, 32}, {60, 32}, {48, 20}, {48, 44}, {0, 0}, {95, 63}}};
+    const auto image = frame->image();
+    unsigned int hits = 0;
+    unsigned int misses = 0;
+    for (const auto pixel : samples)
+    {
+        renderer::RGB32f actual{};
+        const auto offset = pixel.y * image.row_stride_bytes + pixel.x * sizeof(actual);
+        cdw::copy_device_to_host(std::as_writable_bytes(std::span(&actual, 1)),
+            cdw::subview(image.memory, offset, sizeof(actual)));
+        const auto expected = expected_pixel(test, options.extent, pixel);
+        const std::array<double, 3> actual_color{actual.r, actual.g, actual.b};
+        for (std::size_t channel = 0; channel < actual_color.size(); ++channel)
+        {
+            require(std::isfinite(actual_color[channel])
+                && std::abs(actual_color[channel] - expected.color[channel]) < 5.0e-5,
+                std::string(test.name) + ": wrong RGB channel " + std::to_string(channel)
+                    + " at (" + std::to_string(pixel.x) + ", " + std::to_string(pixel.y)
+                    + "): actual=" + std::to_string(actual_color[channel])
+                    + ", expected=" + std::to_string(expected.color[channel]));
+        }
+        if (expected.hits_triangle) ++hits;
+        else ++misses;
+    }
+    require(hits != 0 && misses != 0, std::string(test.name) + ": insufficient foreground/background coverage");
+    std::cout << "PASS: " << test.name << '\n';
+}
+
+} // namespace
+
+int main()
+{
+    try
+    {
+        cdw::initialize_driver();
+        require(cdw::get_device_count() != 0, "A CUDA GPU is required");
+        const auto device = cdw::get_device(0);
+        const std::array<Case, 4> cases{{
+            {"orthographic front", camera::Orthographic{2.0f}, 0.0f, 0.0f, 2.0f},
+            {"orthographic back, shifted, wider", camera::Orthographic{3.0f}, 0.2f, -0.15f, -2.0f},
+            {"pinhole front, shifted", camera::Pinhole{45.0f}, -0.1f, 0.1f, 2.0f},
+            {"pinhole back, shifted, wider", camera::Pinhole{60.0f}, 0.15f, -0.1f, -2.0f}}};
+        for (const auto& test : cases) check_case(device, test);
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "Camera render test failed: " << error.what() << '\n';
+        return 1;
+    }
+}

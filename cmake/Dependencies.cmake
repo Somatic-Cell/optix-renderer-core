@@ -73,6 +73,23 @@ if(MSVC)
 endif()
 
 # -----------------------
+# cuda-render-math
+# -----------------------
+renderer_require_submodule(ext/cuda_render_math CMakeLists.txt)
+
+# 通常はテストしない
+set(CUDA_RENDER_MATH_BUILD_TESTS OFF CACHE BOOL
+    "Build cuda_render_math tests" FORCE)
+
+set(CUDA_RENDER_MATH_BUILD_CUDA_CHECK OFF CACHE BOOL
+    "Build cuda_render_math CUDA header checks" FORCE)
+
+add_subdirectory(
+    "${PROJECT_SOURCE_DIR}/ext/cuda_render_math" 
+    "${CMAKE_CURRENT_BINARY_DIR}/cuda_render_math-build"
+)
+
+# -----------------------
 # fpng
 # -----------------------
 renderer_require_submodule(ext/fpng src/fpng.cpp)

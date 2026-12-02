@@ -1,0 +1,279 @@
+#include <renderer/simple_raytracer/config.hpp>
+
+#include <renderer/app_support/camera_json.hpp>
+#include <renderer/config_io/json_document.hpp>
+
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+namespace
+{
+
+using Json = nlohmann::json;
+using renderer::simple_raytracer::RenderConfig;
+namespace camera = renderer::camera;
+namespace io = renderer::config_io;
+int passed = 0;
+
+void require(bool condition, const char* message)
+{
+    if (!condition) throw std::runtime_error(message);
+}
+
+template<class Function>
+void test(const char* name, Function function)
+{
+    try { function(); }
+    catch (const std::exception& error)
+    {
+        throw std::runtime_error(std::string(name) + ": " + error.what());
+    }
+    ++passed;
+    std::cout << "PASS: " << name << '\n';
+}
+
+template<class Function>
+void rejects(Function function, std::string_view field)
+{
+    try { function(); }
+    catch (const std::invalid_argument& error)
+    {
+        require(std::string_view(error.what()).find(field) != std::string_view::npos,
+            "rejection did not identify the affected field");
+        return;
+    }
+    throw std::runtime_error("invalid input was not rejected");
+}
+
+Json defaults()
+{
+    return Json(RenderConfig{});
+}
+
+Json configured_document(bool orthographic)
+{
+    auto document = defaults();
+    document["camera"]["pose"] = {
+        {"position", {3.25, 4.0, 5.0}},
+        {"target", {-1.0, 2.5, -3.0}},
+        {"up", {0.0, 2.0, 0.0}}
+    };
+    document["camera"]["model"] = orthographic
+        ? Json{{"type", "orthographic"}, {"vertical_extent", 3.5}}
+        : Json{{"type", "pinhole"}, {"vertical_fov_degrees", 62.5}};
+    return document;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    try
+    {
+        if (argc != 2)
+            throw std::invalid_argument("Usage: renderer_simple_raytracer_config_io_test TEST_DIRECTORY");
+
+        test("both camera models round trip", []
+        {
+            for (const bool orthographic : {false, true})
+            {
+                const auto document = configured_document(orthographic);
+                const auto config = document.get<RenderConfig>();
+                require(std::holds_alternative<camera::Orthographic>(config.camera.projection) == orthographic,
+                    "camera model was not applied");
+                require(config.camera.pose.position.x == 3.25f && config.camera.pose.target.y == 2.5f,
+                    "camera pose was not applied");
+                require(Json(config) == document, "camera round trip changed settings");
+            }
+        });
+
+        test("omitted camera fields use defaults", []
+        {
+            const auto expected = defaults();
+            require(expected["renderer"]["type"] == "simple_raytracer", "renderer tag changed");
+            require(expected["output"]["path"] == "simple_raytracer.png", "default output changed");
+            require(expected["camera"]["model"]
+                == Json{{"type", "pinhole"}, {"vertical_fov_degrees", 45.0}}, "default camera model changed");
+            require(expected["camera"]["pose"] == Json{
+                {"position", {0.0, 0.0, 2.0}}, {"target", {0.0, 0.0, 0.0}}, {"up", {0.0, 1.0, 0.0}}},
+                "default camera pose changed");
+            for (const auto& document : {
+                     Json{{"schema_version", 1}},
+                     Json{{"schema_version", 1}, {"camera", Json::object()}},
+                     Json{{"schema_version", 1}, {"camera", {{"pose", Json::object()}, {"model", Json::object()}}}}})
+            {
+                require(Json(document.get<RenderConfig>()) == expected, "omitted fields changed defaults");
+            }
+            auto document = Json{{"schema_version", 1},
+                {"camera", {{"model", {{"type", "orthographic"}}}}}};
+            require(std::get<camera::Orthographic>(document.get<RenderConfig>().camera.projection).vertical_extent == 2.0f,
+                "orthographic default extent changed");
+
+            auto previous = configured_document(true).get<RenderConfig>();
+            Json{{"schema_version", 1}}.get_to(previous);
+            require(Json(previous) == expected, "new document inherited the previous camera");
+        });
+
+        test("pose vectors require exactly three numbers", []
+        {
+            for (const char* field : {"position", "target", "up"})
+            {
+                for (const auto& invalid : {Json(nullptr), Json::object(), Json("0,1,0"),
+                         Json::array(), Json::array({0, 1}), Json::array({0, 1, 0, 0}),
+                         Json::array({0, true, 0}), Json::array({0, "1", 0})})
+                {
+                    auto document = defaults();
+                    document["camera"]["pose"][field] = invalid;
+                    rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, field);
+                }
+            }
+        });
+
+        test("camera objects and fields are strict", []
+        {
+            for (const char* path : {"/camera", "/camera/pose", "/camera/model"})
+            {
+                for (const auto& invalid : {Json(nullptr), Json::array(), Json(true), Json("pinhole")})
+                {
+                    auto document = defaults();
+                    document[Json::json_pointer(path)] = invalid;
+                    rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "camera");
+                }
+                auto document = defaults();
+                document[Json::json_pointer(path)]["unexpected"] = 1;
+                rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "unexpected");
+            }
+            for (const auto& invalid : {Json("thin_lens"), Json(1), Json(false), Json(nullptr)})
+            {
+                auto document = defaults();
+                document["camera"]["model"]["type"] = invalid;
+                rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "type");
+            }
+            auto pinhole = defaults();
+            pinhole["camera"]["model"]["vertical_extent"] = 2.0;
+            rejects([&] { static_cast<void>(pinhole.get<RenderConfig>()); }, "vertical_extent");
+            auto orthographic = configured_document(true);
+            orthographic["camera"]["model"]["vertical_fov_degrees"] = 45.0;
+            rejects([&] { static_cast<void>(orthographic.get<RenderConfig>()); }, "vertical_fov_degrees");
+        });
+
+        test("numeric camera fields accept integers and finite fractions", []
+        {
+            auto document = defaults();
+            document["camera"]["pose"]["position"] = Json::array({-3, 1.25, 4u});
+            document["camera"]["model"]["vertical_fov_degrees"] = 60;
+            const auto config = document.get<RenderConfig>();
+            require(config.camera.pose.position.x == -3.0f
+                && config.camera.pose.position.y == 1.25f && config.camera.pose.position.z == 4.0f,
+                "mixed numeric vector was not converted");
+            require(std::get<camera::Pinhole>(config.camera.projection).vertical_fov_degrees == 60.0f,
+                "integer FOV was not converted");
+        });
+
+        test("camera numeric conversion rejects nonnumbers and nonfinite values", []
+        {
+            const double too_large = static_cast<double>((std::numeric_limits<float>::max)()) * 2.0;
+            for (const auto& invalid : {Json("1"), Json(true), Json(nullptr), Json::array(),
+                     Json(std::numeric_limits<double>::quiet_NaN()),
+                     Json(std::numeric_limits<double>::infinity()), Json(too_large), Json(-too_large)})
+            {
+                for (const bool orthographic : {false, true})
+                {
+                    auto document = configured_document(orthographic);
+                    const char* field = orthographic ? "vertical_extent" : "vertical_fov_degrees";
+                    document["camera"]["model"][field] = invalid;
+                    rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, field);
+                }
+                auto document = defaults();
+                document["camera"]["pose"]["position"][1] = invalid;
+                rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "position");
+            }
+        });
+
+        test("camera conversion failure preserves the original value", []
+        {
+            auto original = configured_document(true).get<RenderConfig>();
+            const Json before = original;
+            auto invalid = configured_document(false);
+            invalid["camera"]["pose"]["position"] = {1.0, 2.0, 3.0};
+            invalid["camera"]["model"]["vertical_extent"] = 2.0;
+            rejects([&] { invalid.get_to(original); }, "vertical_extent");
+            require(Json(original) == before, "partial camera update escaped into the config");
+
+            // カメラ単独の変換でも，姿勢やモデルの途中更新を呼び出し側に渡さない．
+            const renderer::app_support::CameraSettingsCodec codec;
+            auto settings = original.camera;
+            const auto camera_before = codec.write(settings);
+            rejects([&] { codec.read(invalid["camera"], settings); }, "vertical_extent");
+            require(codec.write(settings) == camera_before, "camera codec leaked a partial update");
+        });
+
+        test("nonfinite camera values cannot be serialized", []
+        {
+            auto config = RenderConfig{};
+            config.camera.pose.up.y = std::numeric_limits<float>::quiet_NaN();
+            rejects([&] { static_cast<void>(Json(config)); }, "up");
+            config = {};
+            config.camera.projection = camera::Pinhole{std::numeric_limits<float>::infinity()};
+            rejects([&] { static_cast<void>(Json(config)); }, "vertical_fov_degrees");
+            config.camera.projection = camera::Orthographic{std::numeric_limits<float>::infinity()};
+            rejects([&] { static_cast<void>(Json(config)); }, "vertical_extent");
+        });
+
+        test("schema is required and renderer identity is checked", []
+        {
+            auto document = defaults();
+            document.erase("schema_version");
+            rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "schema_version");
+            for (const auto& invalid : {Json(2), Json(1.0), Json(true)})
+            {
+                document = defaults();
+                document["schema_version"] = invalid;
+                rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "schema");
+            }
+            document = defaults();
+            document["renderer"]["type"] = "triangle";
+            rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "type");
+        });
+
+        test("file save as preserves both cameras and relative output targets", [&]
+        {
+            const auto root = std::filesystem::absolute(argv[1]).lexically_normal();
+            std::filesystem::create_directories(root / "original");
+            std::filesystem::create_directories(root / "saved" / "nested");
+            for (const bool orthographic : {false, true})
+            {
+                const std::string model = orthographic ? "orthographic" : "pinhole";
+                const auto source = root / "original" / (model + ".json");
+                const auto destination = root / "saved" / "nested" / (model + ".json");
+                auto document = configured_document(orthographic);
+                document["output"]["path"] = "../images/" + model + ".png";
+                io::save_json_document(source, document);
+                const auto original = renderer::simple_raytracer::load_render_config(source);
+                require(original.output.path == root / "images" / (model + ".png"),
+                    "relative output was not resolved against the source config");
+                renderer::simple_raytracer::save_render_config(destination, original);
+                const auto saved = io::load_json_document(destination);
+                require(saved["camera"] == document["camera"], "saving changed the camera");
+                require(saved["output"]["path"] == "../../images/" + model + ".png",
+                    "save as did not rewrite the relative output path");
+                const auto restored = renderer::simple_raytracer::load_render_config(destination);
+                require(Json(restored) == Json(original), "save as changed the effective configuration");
+            }
+        });
+
+        std::cout << "Simple raytracer config I/O: " << passed << " tests passed\n";
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << "Simple raytracer config I/O test failed: " << error.what() << '\n';
+        return 1;
+    }
+}

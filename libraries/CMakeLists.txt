@@ -1,4 +1,6 @@
 add_subdirectory(image_types)
+add_subdirectory(ray_types)
+add_subdirectory(camera)
 add_subdirectory(gpu)
 add_subdirectory(optix_backend)
 add_subdirectory(image_processing)

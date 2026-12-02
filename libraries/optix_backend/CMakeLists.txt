@@ -2,6 +2,8 @@
 add_library(renderer_optix_backend STATIC
     src/error.cpp
     src/device_context.cpp
+    src/module.cpp
+    src/pipeline.cpp
 )
 
 # renderer::optix_backend という別名をつける

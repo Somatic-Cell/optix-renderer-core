@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "device": {
+    "ordinal": 0,
+    "optix_validation": false
+  },
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 800,
+    "height": 600
+  },
+  "camera": {
+    "pose": {
+      "position": [0.0, 0.0, 2.0],
+      "target": [0.0, 0.0, 0.0],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "model": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 45.0
+    }
+  },
+  "output": {
+    "path": "../../../output/simple_raytracer_pinhole.png",
+    "format": "png",
+    "color_encoding": "srgb",
+    "tone_mapping": "clip",
+    "exposure_ev": 0.0
+  }
+}

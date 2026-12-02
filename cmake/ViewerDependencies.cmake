@@ -6,6 +6,18 @@ find_package(OpenGL REQUIRED)
 renderer_require_submodule(ext/glfw CMakeLists.txt)
 renderer_require_submodule(ext/imgui imgui.h)
 
+# ビューワが使用する docking API の有無を，C++ のコンパイル前に確かめる
+file(STRINGS "${PROJECT_SOURCE_DIR}/ext/imgui/imgui.h" _renderer_imgui_docking_define
+    REGEX "^#define[ \t]+IMGUI_HAS_DOCK([ \t]|$)"
+)
+
+if(NOT _renderer_imgui_docking_define)
+    message(FATAL_ERROR
+        "ext/imgui does not provide IMGUI_HAS_DOCK."
+        "The viewer requires a Dear ImGUI docking version; check the ext/imgui submodule commit."
+    )
+endif()
+
 # GLFW の設定
 set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "Build GLFW examples" FORCE)
 set(GLFW_BUILD_TESTS    OFF CACHE BOOL "Build GLFW tests" FORCE)

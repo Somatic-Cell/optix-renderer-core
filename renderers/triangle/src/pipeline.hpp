@@ -1,39 +1,35 @@
 #pragma once
 
-#include <renderer/optix_backend/device_context.hpp>
+#include <renderer/optix_backend/module.hpp>
+#include <renderer/optix_backend/pipeline.hpp>
 
 #include <span>
 
 namespace renderer::triangle::detail
 {
 
-// The triangle's program names and compile options belong to this renderer.
-// The OptiX/CUDA contexts are borrowed; pending work must finish before destruction.
+// triangle のプログラム名とコンパイル設定を共通の所有型に渡す．
+// 利用者はコンテキストをこのオブジェクトより長く保持し，GPU 処理の完了後に破棄する．
 class Pipeline final
 {
 public:
     Pipeline(const optix_backend::DeviceContext& context, std::span<const char> module_code);
-    ~Pipeline() noexcept;
 
+    // コピー，ムーブの禁止．
     Pipeline(const Pipeline&) = delete;
     Pipeline& operator=(const Pipeline&) = delete;
     Pipeline(Pipeline&&) = delete;
     Pipeline& operator=(Pipeline&&) = delete;
 
-    [[nodiscard]] OptixPipeline handle() const noexcept { return pipeline_; }
-    [[nodiscard]] OptixProgramGroup raygen_program() const noexcept { return raygen_; }
-    [[nodiscard]] OptixProgramGroup miss_program() const noexcept { return miss_; }
-    [[nodiscard]] OptixProgramGroup hitgroup_program() const noexcept { return hitgroup_; }
+    [[nodiscard]] OptixPipeline handle() const noexcept { return pipeline_.handle(); }
+    [[nodiscard]] OptixProgramGroup raygen_program() const noexcept { return pipeline_.program_group(0); }
+    [[nodiscard]] OptixProgramGroup miss_program() const noexcept { return pipeline_.program_group(1); }
+    [[nodiscard]] OptixProgramGroup hitgroup_program() const noexcept { return pipeline_.program_group(2); }
 
 private:
-    void close_noexcept() noexcept;
-
-    CUcontext cuda_context_ = nullptr;
-    OptixModule module_ = nullptr;
-    OptixProgramGroup raygen_ = nullptr;
-    OptixProgramGroup miss_ = nullptr;
-    OptixProgramGroup hitgroup_ = nullptr;
-    OptixPipeline pipeline_ = nullptr;
+    // メンバは宣言と逆の順序で破棄されるので，module_ を先に宣言する．
+    optix_backend::Module module_;
+    optix_backend::Pipeline pipeline_;
 };
 
 } // namespace renderer::triangle::detail
