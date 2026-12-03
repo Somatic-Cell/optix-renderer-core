@@ -77,6 +77,12 @@ public:
     void set_display_settings(const image_processing::OutputTransformSettings& settings);
     [[nodiscard]] image_processing::OutputTransformSettings display_settings() const;
 
+    // 入力を検証し，次に投入できる描画へ反映する．無効な入力では現在値を変更しない．
+    void set_camera_settings(const camera::Settings& settings);
+    [[nodiscard]] std::optional<camera::Settings> camera_settings() const;
+    // 起動時に Application::camera で指定した姿勢・投影設定を復元する．
+    void reset_camera();
+
     [[nodiscard]] bool try_save_snapshot(std::filesystem::path path);
     [[nodiscard]] SnapshotStatus snapshot_status() const;
 

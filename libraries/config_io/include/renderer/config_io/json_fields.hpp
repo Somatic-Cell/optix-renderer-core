@@ -105,6 +105,36 @@ struct JsonValueCodec
     }
 };
 
+// x, y, z を持つベクトル型を，3 要素の JSON 配列として読み書きする
+// 各成分の数値変換には JsonValueCodec を使う
+struct JsonVector3Codec
+{
+    template<class Vector>
+    void read(const nlohmann::json& document, Vector& value) const
+    {
+        if(!document.is_array() || document.size() != 3)
+        {
+            throw std::invalid_argument("must be an array of three numbers");
+        }
+
+        const config_io::JsonValueCodec scalar;
+        scalar.read(document[0], value.x);
+        scalar.read(document[1], value.y);
+        scalar.read(document[2], value.z);
+    }
+
+    template<class Vector>
+    [[nodiscard]] nlohmann::json write(const Vector& value) const 
+    {
+        const config_io::JsonValueCodec scalar;
+        return nlohmann::json::array({
+            scalar.write(value.x),
+            scalar.write(value.y),
+            scalar.write(value.z)
+        });
+    }
+};
+
 // Enum: 列挙型, Count: 要素数
 template<class Enum, std::size_t Count>
 struct JsonEnumCodec

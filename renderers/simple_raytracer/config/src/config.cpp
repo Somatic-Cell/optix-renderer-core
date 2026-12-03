@@ -1,6 +1,8 @@
 #include <renderer/simple_raytracer/config.hpp>
 #include <renderer/app_support/camera_json.hpp>
-#include <renderer/app_support/config_json.hpp>
+#include <renderer/app_support/config_file.hpp>
+#include <renderer/app_support/device_json.hpp>
+#include <renderer/app_support/output_json.hpp>
 #include <renderer/config_io/json_fields.hpp>
 
 #include <stdexcept>
@@ -36,7 +38,7 @@ constexpr auto config_fields = [](auto& fields, auto& value)
     fields.field("output", value.output, app_support::OutputSettingsCodec{});
 };
 
-void validate_outout_dimensions(const RenderConfig& value)
+void validate_output_dimensions(const RenderConfig& value)
 {
     try
     {
@@ -46,7 +48,7 @@ void validate_outout_dimensions(const RenderConfig& value)
             value.renderer.extent.height
         );
     }
-    catch(const std::exception& error)
+    catch(const std::length_error& error)
     {
         throw std::invalid_argument(error.what());
     }
@@ -69,13 +71,13 @@ void from_json(const nlohmann::json& document, RenderConfig& value)
 {
     RenderConfig candidate;
     config_io::read_json_fields_in_place(document, candidate, config_fields);
-    validate_outout_dimensions(candidate);
+    validate_output_dimensions(candidate);
     value = std::move(candidate);
 }
 
 void to_json(nlohmann::json& document, const RenderConfig& value)
 {
-    validate_outout_dimensions(value);
+    validate_output_dimensions(value);
     document = config_io::write_json_fields(value, config_fields);
 }
 
@@ -85,7 +87,12 @@ RenderConfig load_render_config(const std::filesystem::path& path)
 }
 void save_render_config(const std::filesystem::path& path, const RenderConfig& config)
 {
-    app_support::save_config_file(path, config);
+    const auto config_path = app_support::absolute_config_path(path);
+    // 元の設定を検証してからパスを変換する
+    nlohmann::json document(config);
+    document["output"]["path"] = config_io::path_to_utf8(
+        app_support::relative_config_path(config_path.parent_path(), config.output.path));
+    config_io::save_json_document(config_path, document);
 }
 
 

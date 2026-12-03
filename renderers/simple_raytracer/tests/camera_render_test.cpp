@@ -83,24 +83,20 @@ ExpectedPixel expected_pixel(const Case& test, renderer::ImageExtent extent, Pix
                : ExpectedPixel{{0.02, 0.03, 0.05}, false};
 }
 
-void check_case(CUdevice device, const Case& test)
+camera::Settings settings_for(const Case& test)
 {
-    renderer::simple_raytracer::SessionOptions options;
-    options.extent = {96, 64};
-    options.camera.pose = {{test.x, test.y, test.z}, {test.x, test.y, 0.0f}, {0.0f, 1.0f, 0.0f}};
-    options.camera.projection = test.projection;
-    options.optix_validation = true;
-    renderer::simple_raytracer::RenderSession session(device,
-        renderer::simple_raytracer::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
-    require(session.try_advance(), std::string(test.name) + ": initial render was rejected");
-    const auto frame = session.take_latest_image();
-    require(frame.has_value(), std::string(test.name) + ": no image was published");
-    cdw::synchronize_event(frame->completion_event());
+    return {{{test.x, test.y, test.z}, {test.x, test.y, 0.0f}, {0.0f, 1.0f, 0.0f}}, test.projection};
+}
+
+void check_image(const renderer::gpu::SubmittedRGB32fImage& frame,
+    const Case& test, renderer::ImageExtent extent)
+{
+    cdw::synchronize_event(frame.completion_event());
 
     // 中心，左右，上下，背景を調べる．三角形の辺から離した画素を選ぶ．
     constexpr std::array<PixelPosition, 7> samples{{
         {48, 32}, {36, 32}, {60, 32}, {48, 20}, {48, 44}, {0, 0}, {95, 63}}};
-    const auto image = frame->image();
+    const auto image = frame.image();
     unsigned int hits = 0;
     unsigned int misses = 0;
     for (const auto pixel : samples)
@@ -109,7 +105,7 @@ void check_case(CUdevice device, const Case& test)
         const auto offset = pixel.y * image.row_stride_bytes + pixel.x * sizeof(actual);
         cdw::copy_device_to_host(std::as_writable_bytes(std::span(&actual, 1)),
             cdw::subview(image.memory, offset, sizeof(actual)));
-        const auto expected = expected_pixel(test, options.extent, pixel);
+        const auto expected = expected_pixel(test, extent, pixel);
         const std::array<double, 3> actual_color{actual.r, actual.g, actual.b};
         for (std::size_t channel = 0; channel < actual_color.size(); ++channel)
         {
@@ -127,6 +123,82 @@ void check_case(CUdevice device, const Case& test)
     std::cout << "PASS: " << test.name << '\n';
 }
 
+void check_case(CUdevice device, const Case& test)
+{
+    renderer::simple_raytracer::SessionOptions options;
+    options.extent = {96, 64};
+    options.camera = settings_for(test);
+    options.optix_validation = true;
+    renderer::simple_raytracer::RenderSession session(device,
+        renderer::simple_raytracer::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
+    require(session.try_advance(), std::string(test.name) + ": initial render was rejected");
+    const auto frame = session.take_latest_image();
+    require(frame.has_value(), std::string(test.name) + ": no image was published");
+    check_image(*frame, test, options.extent);
+}
+
+void check_camera_updates(CUdevice device)
+{
+    namespace rt = renderer::simple_raytracer;
+    const Case first{"update: initial", camera::Orthographic{2.0f}, 0.0f, 0.0f, 2.0f};
+    const Case second{"update: pinhole", camera::Pinhole{45.0f}, -0.1f, 0.1f, 2.0f};
+    const Case third{"update: back", camera::Orthographic{3.0f}, 0.2f, -0.15f, -2.0f};
+    rt::SessionOptions options;
+    options.extent = {96, 64};
+    options.camera = settings_for(first);
+    options.optix_validation = true;
+    rt::RenderSession session(device, rt::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
+    require(session.statistics().parameter_uploads == 0, "Parameters uploaded before acquiring a frame slot");
+
+    // 最初の描画の完了を待たず，別のカメラで次のスロットへ投入する．
+    require(session.try_advance(), "First update frame rejected");
+    auto old = session.take_latest_image();
+    require(old.has_value(), "First update frame missing");
+    session.set_camera(camera::prepare_camera(settings_for(second), options.extent));
+    require(session.try_advance(), "Second update frame rejected");
+    auto current = session.take_latest_image();
+    require(current.has_value(), "Second update frame missing");
+
+    session.set_camera(camera::prepare_camera(settings_for(third), options.extent));
+    require(!session.try_advance(), "Held frames were reused");
+    require(session.statistics().parameter_uploads == 2 && session.statistics().render_launches == 2,
+        "A refused render uploaded parameters");
+    check_image(*old, first, options.extent);
+    check_image(*current, second, options.extent);
+
+    // 初期化の一時バッファを解放しても，更新用 pinned バッファは使用できる．
+    require(session.collect() == renderer::task_execution::MaintenanceStatus::idle,
+        "Initialization did not retire after a completed render");
+    old.reset();
+    require(session.try_advance(), "Released slot did not accept the latest camera");
+    auto updated = session.take_latest_image();
+    require(updated.has_value(), "Updated frame missing");
+    check_image(*updated, third, options.extent);
+    check_image(*current, second, options.extent);
+
+    // もう一方のスロットにも，保留していた更新が適用される．
+    current.reset();
+    require(session.try_advance(), "Second slot did not accept the latest camera");
+    current = session.take_latest_image();
+    require(current.has_value(), "Second updated slot missing");
+    check_image(*current, third, options.extent);
+    const auto uploads = session.statistics().parameter_uploads;
+    require(uploads == 4, "Dirty parameter slots were not updated exactly once");
+
+    // 同じカメラでの再描画は，既に転送したパラメータを再利用する．
+    updated.reset();
+    require(session.try_advance(), "Unchanged camera render rejected");
+    updated = session.take_latest_image();
+    require(updated.has_value(), "Unchanged camera frame missing");
+    check_image(*updated, third, options.extent);
+    const auto statistics = session.statistics();
+    require(statistics.parameter_uploads == uploads && statistics.render_launches == 5,
+        "Unchanged camera caused an unnecessary parameter upload");
+    require(statistics.pipeline_builds == 1 && statistics.gas_builds == 1
+        && statistics.geometry_uploads == 1 && statistics.sbt_uploads == 1
+        && statistics.frame_allocations == 2, "Camera update rebuilt persistent scene resources");
+}
+
 } // namespace
 
 int main()
@@ -142,6 +214,7 @@ int main()
             {"pinhole front, shifted", camera::Pinhole{45.0f}, -0.1f, 0.1f, 2.0f},
             {"pinhole back, shifted, wider", camera::Pinhole{60.0f}, 0.15f, -0.1f, -2.0f}}};
         for (const auto& test : cases) check_case(device, test);
+        check_camera_updates(device);
         return 0;
     }
     catch (const std::exception& error)

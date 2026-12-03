@@ -66,6 +66,8 @@ bool Workspace::draw(
 )
 {
     bool close_required = false;
+    if (!activity.busy) busy_started_at_ = -1.0;
+    else if (busy_started_at_ < 0.0) busy_started_at_ = ImGui::GetTime();
     
     // メニューバーを構築
     if (ImGui::BeginMainMenuBar())
@@ -123,11 +125,17 @@ bool Workspace::draw(
         const WindowScope panel(activity_name);
         if (panel.visible())
         {
-            ImGui::TextUnformatted(activity.message.c_str());
-            if (activity.busy)
+            ImGui::TextWrapped("%s", activity.message.c_str());
+            // 短い画像更新ではバーを出さず，表示の有無で領域の高さも変えない
+            constexpr double indicator_delay = 0.5;
+            if (activity.busy && ImGui::GetTime() - busy_started_at_ >= indicator_delay)
             {
                 const float phase = 1.0f + static_cast<float>(std::fmod(ImGui::GetTime(), 1024.0));
                 ImGui::ProgressBar(-phase, ImVec2(-FLT_MIN, 0.0f), "");
+            }
+            else
+            {
+                ImGui::Dummy(ImVec2(0.0f, ImGui::GetFrameHeight()));
             }
         }
     }

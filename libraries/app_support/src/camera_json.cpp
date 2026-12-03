@@ -14,37 +14,11 @@ namespace
 {
 using Json = nlohmann::json;
 
-struct VectorCodec
-{
-    void read(const Json& document, cuda_render_math::vec3f& value) const
-    {
-        if(!document.is_array() || document.size() != 3)
-        {
-            throw std::invalid_argument("must be an array of three numbers");
-        }
-
-        const config_io::JsonValueCodec scalar;
-        scalar.read(document[0], value.x);
-        scalar.read(document[1], value.y);
-        scalar.read(document[2], value.z);
-    }
-
-    [[nodiscard]] Json write(const cuda_render_math::vec3f& value) const 
-    {
-        const config_io::JsonValueCodec scalar;
-        return Json::array({
-            scalar.write(value.x),
-            scalar.write(value.y),
-            scalar.write(value.z)
-        });
-    }
-};
-
 constexpr auto pose_fields = [](auto& fields, auto& value)
 {
-    fields.field("position",    value.position, VectorCodec{});
-    fields.field("target",      value.target, VectorCodec{});
-    fields.field("up",          value.up, VectorCodec{});
+    fields.field("position",    value.position,     config_io::JsonVector3Codec{});
+    fields.field("target",      value.target,       config_io::JsonVector3Codec{});
+    fields.field("up",          value.up,           config_io::JsonVector3Codec{});
 };
 
 struct PoseCodec

@@ -23,6 +23,7 @@ namespace renderer::simple_raytracer
     application.title = "Simple raytracer";
     application.module_directory = module_directory;
     application.display = config.output.transform;
+    application.camera = render_viewer::CameraOptions{config.camera, config.renderer.extent};
 
     SessionOptions options;
     options.extent = config.renderer.extent;

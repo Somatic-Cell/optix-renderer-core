@@ -10,6 +10,7 @@
 #include <semaphore>
 #include <stdexcept>
 #include <stop_token>
+#include <thread>
 #include <utility>
 
 namespace
@@ -45,7 +46,15 @@ struct Image
 class Session
 {
 public:
-    explicit Session(std::shared_ptr<Gate> gate) : gate_(std::move(gate)) {}
+    explicit Session(std::shared_ptr<Gate> gate) : gate_(std::move(gate)), owner_(std::this_thread::get_id()) {}
+
+    void update_for_followup(std::thread::id submitting_thread)
+    {
+        require(std::this_thread::get_id() == owner_ && owner_ != submitting_thread,
+            "Session update ran outside its worker thread");
+        require(sequence_ == 4 && updates_ == 0, "Update was repeated or ran after rendering began");
+        ++updates_;
+    }
 
     bool try_advance()
     {
@@ -69,6 +78,7 @@ public:
         if (!((sequence_ == 4 && publications_ == 1) ||
               (sequence_ == 6 && publications_ == 2)))
             throw std::runtime_error("Unexpected publication boundary");
+        if (sequence_ == 6) require(updates_ == 1, "Follow-up render missed its update");
         return Image{std::make_unique<int>(sequence_)};
     }
 
@@ -79,8 +89,10 @@ public:
 
 private:
     std::shared_ptr<Gate> gate_;
+    std::thread::id owner_;
     int sequence_ = 0;
     int publications_ = 0;
+    int updates_ = 0;
 };
 
 static_assert(renderer::render_execution::RenderSessionFor<Session, Image>);
@@ -98,13 +110,19 @@ void check_batch()
     // UI 側から要求や状態確認を送る前に，最初の要求が実行される．
     require(gate->waiting.try_acquire_for(std::chrono::seconds(5)), "Initial batch never waited for a slot");
     require(!execution.try_take_result(), "Blocked request reported an image");
-    require(!execution.try_request(), "A second request displaced a blocked request");
+    require(!execution.try_request(1, [](Session&)
+    {
+        throw std::runtime_error("A rejected update was executed");
+    }), "A second request displaced a blocked request");
     gate->release_slot();
     auto first = execution.wait_take_result();
     require(*first.sequence == 4, "Lost progress across refusal");
     require(!execution.try_take_result(), "Consumed a result twice");
 
-    require(execution.try_request(2), "Follow-up batch was rejected");
+    require(execution.try_request(2, [caller = std::this_thread::get_id()](Session& session)
+    {
+        session.update_for_followup(caller);
+    }), "Follow-up batch was rejected");
     auto second = execution.wait_take_result();
     require(*second.sequence == 6 && *first.sequence == 4, "Invalid image or session lifetime");
 

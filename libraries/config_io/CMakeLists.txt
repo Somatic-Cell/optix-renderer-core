@@ -1,4 +1,7 @@
-add_library(renderer_config_io STATIC src/json_document.cpp)
+add_library(renderer_config_io STATIC 
+    src/json_document.cpp
+    src/json_path.cpp
+)
 add_library(renderer::config_io ALIAS renderer_config_io)
 
 renderer_configure_host(renderer_config_io)

@@ -1,5 +1,7 @@
 #include <renderer/triangle/config.hpp>
-#include <renderer/app_support/config_json.hpp>
+#include <renderer/app_support/config_file.hpp>
+#include <renderer/app_support/device_json.hpp>
+#include <renderer/app_support/output_json.hpp>
 #include <renderer/config_io/json_fields.hpp>
 
 #include <stdexcept>
@@ -107,12 +109,20 @@ void to_json(nlohmann::json& document, const RenderConfig& value)
 
 RenderConfig load_render_config(const std::filesystem::path& path)
 {
-    return app_support::load_config_file<RenderConfig>(path);
+    const auto config_path = app_support::absolute_config_path(path);
+    auto config = app_support::load_config_file<RenderConfig>(config_path);
+    config.output.path = app_support::resolve_config_path(config_path.parent_path(), config.output.path);
+    return config;
 }
 
 void save_render_config(const std::filesystem::path& path, const RenderConfig& config)
 {
-    app_support::save_config_file(path, config);
+    const auto config_path = app_support::absolute_config_path(path);
+    // 元の設定を検証してからパスを変換する．空パスを絶対化して有効な値に変えない．
+    nlohmann::json document(config);
+    document["output"]["path"] = config_io::path_to_utf8(
+        app_support::relative_config_path(config_path.parent_path(), config.output.path));
+    config_io::save_json_document(config_path, document);
 }
 
 } // namespace renderer::triangle

@@ -296,6 +296,17 @@ int main(int argc, char** argv)
             invalid.output.format = static_cast<renderer::image_export::ImageFileFormat>(99);
             rejects([&] { renderer::triangle::save_render_config(destination, invalid); });
             require(io::load_json_document(destination) == before, "invalid save changed the file");
+
+            // パスの相対化より前に，出力先としての不正な値を拒否する．
+            for (const auto& invalid_path : {std::filesystem::path{},
+                std::filesystem::path(std::string("a\0b.png", 7))})
+            {
+                invalid = RenderConfig{};
+                invalid.output.path = invalid_path;
+                rejects([&] { renderer::triangle::save_render_config(destination, invalid); });
+                require(io::load_json_document(destination) == before,
+                    "invalid output path changed the file");
+            }
         });
         test("empty config paths rejected", []
         {

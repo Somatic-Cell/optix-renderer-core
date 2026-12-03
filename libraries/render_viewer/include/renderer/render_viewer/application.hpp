@@ -1,5 +1,6 @@
 #pragma once
 
+#include <renderer/camera/settings.hpp>
 #include <renderer/gpu/submitted_image.hpp>
 #include <renderer/image_processing/output_transform_settings.hpp>
 #include <renderer/task_execution/maintenance_status.hpp>
@@ -29,6 +30,13 @@ public:
     virtual ~FrameSource() noexcept = default;
     [[nodiscard]] virtual SourceInfo info() const = 0;
 
+    // 対応する source は，UI で検証・準備したカメラを次の描画から使う
+    // この関数もセッションを所有するワーカースレッドで呼ぶ
+    virtual void set_camera(const camera::Camera&)
+    {
+        throw std::logic_error("This frame source does not support camera updates");
+    }
+
     // 1 回の描画を投入したら true, 空きがなく再試行が必要なら false
     // GPU の完了は待たない
     [[nodiscard]] virtual bool try_advance() = 0;
@@ -48,11 +56,18 @@ struct LaunchEnvironment
     bool validation = false;
 };
 
+struct CameraOptions
+{
+    camera::Settings settings;
+    ImageExtent extent;
+};
+
 struct Application
 {
     std::string title = "Renderer viewer";
     std::filesystem::path module_directory;
     image_processing::OutputTransformSettings display{};
+    std::optional<CameraOptions> camera;
     
     std::function<
         std::unique_ptr<FrameSource>(

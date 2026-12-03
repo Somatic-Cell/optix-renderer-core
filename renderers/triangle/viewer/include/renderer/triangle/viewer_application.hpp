@@ -17,7 +17,7 @@ namespace renderer::triangle
     const std::filesystem::path& module_directory)
 {
     render_viewer::Application application;
-    application.title = "Triangle viewer - persistent session / surface";
+    application.title = "Triangle viewer";
     application.module_directory = module_directory;
     application.create_source = [](const render_viewer::LaunchEnvironment& environment,
                                    const task_execution::TaskContext& task)

@@ -1,4 +1,5 @@
 #include <renderer/render_viewer/viewer.hpp>
+#include "camera_panel.hpp"
 #include "snapshot_panel.hpp"
 #include <renderer/image_export/snapshot_writer.hpp>
 #include <renderer/cuda_gl_display/surface_presenter.hpp>
@@ -110,6 +111,9 @@ struct Viewer::Impl
     bool display_dirty_ = false;
 
     image_processing::OutputTransformSettings display_settings_;
+    std::optional<CameraPanel> camera_;
+    // UI が最新の変更だけを保持し，ワーカーが次の要求を受け付けるときに値を渡す
+    std::optional<camera::Camera> pending_camera_;
     std::uint64_t received_images_ = 0;
     viewer_ui::WorkspacePanels panels_;
 
@@ -120,6 +124,11 @@ struct Viewer::Impl
             validation_(options.validation),
             display_settings_(application_.display)
     {
+        if (application_.camera)
+        {
+            camera_.emplace(application_.camera->settings, application_.camera->extent);
+        }
+
         panels_.draw_render_view = [this] { draw_render_view(); };
         panels_.draw_inspector = [this] { draw_inspector(); };
         panels_.draw_file_menu = [this]
@@ -143,6 +152,26 @@ struct Viewer::Impl
         if(settings == display_settings_) return;
         display_settings_ = settings;
         display_dirty_ = true;
+    }
+
+    void camera_changed()
+    {
+        pending_camera_ = camera_->prepared();
+        render_requested_ = true;
+    }
+
+    void set_camera_settings(const camera::Settings& settings)
+    {
+        if (!camera_) throw std::logic_error("This viewer has no camera controls");
+        camera_->set_settings(settings);
+        camera_changed();
+    }
+
+    void reset_camera()
+    {
+        if (!camera_) throw std::logic_error("This viewer has no camera controls");
+        camera_->reset();
+        camera_changed();
     }
 
     void collect_result()
@@ -198,9 +227,14 @@ struct Viewer::Impl
         snapshot_status_.message = "Snapshot failed: " + failure_text(error);
     }
 
+    bool can_save_snapshot() const
+    {
+        return presented_.has_value() && !error_ && !snapshot_writer_.pending();
+    }
+
     bool try_save_snapshot(std::filesystem::path path)
     {
-        if (error_ || !presented_ || snapshot_writer_.pending()) return false;
+        if (!can_save_snapshot()) return false;
         try
         {
             SnapshotStatus submitting{SnapshotPhase::saving, path, "Saving snapshot..."};
@@ -262,9 +296,15 @@ struct Viewer::Impl
     void submit_request()
     {
         if (!execution_ || !render_requested_ || !worker_status_.accepting()) return;
+        Execution::Update update;
+        if (pending_camera_)
+        {
+            update = [prepared = *pending_camera_](FrameSource& source) { source.set_camera(prepared); };
+        }
         if (execution_->try_request())
         {
             render_requested_ = false;
+            pending_camera_.reset();
             worker_status_ = execution_->status();
         }
     }
@@ -296,22 +336,22 @@ struct Viewer::Impl
         if (!execution_ || worker_status_.phase == tasks::WorkerPhase::initializing)
         {
             result.phase = ViewerPhase::initializing;
-            result.message = execution_ ? worker_status_.message : "Connecting the display GPU...";
+            result.message = "Preparing renderer...";
         }
         else if (render_requested_ || result.submission_pending)
         {
             result.phase = ViewerPhase::submitting;
-            result.message = result.submission_pending ? "Submitting a renderer frame..." : "Waiting for a render slot...";
+            result.message = "Rendering...";
         }
         else if (result.display_pending || display_dirty_)
         {
             result.phase = ViewerPhase::presenting;
-            result.message = "Rendering / updating surface...";
+            result.message = "Updating image...";
         }
         else
         {
             result.phase = ViewerPhase::idle;
-            result.message = "Idle: no renderer/transfer work is issued for UI-only refreshes.";
+            result.message = "Ready";
         }
         return result;
 
@@ -331,40 +371,86 @@ struct Viewer::Impl
         const auto p = ImGui::GetCursorPos();
         ImGui::SetCursorPos(ImVec2(p.x + (available.x - size.x) * 0.5f,
             p.y + (available.y - size.y) * 0.5f));
-        // Row 0 is TOP for the renderer AND this surface. No framebuffer Y flip.
-        ImGui::Image(ImTextureRef(static_cast<ImTextureID>(presenter_->texture_name())),
-            size, ImVec2(0, 0), ImVec2(1, 1));
+        const ImTextureRef texture(static_cast<ImTextureID>(presenter_->texture_name()));
+        // レンダラと表示面の 0 行目はいずれも上端なので，UV の上下は反転しない．
+        if (!camera_)
+        {
+            ImGui::Image(texture, size, ImVec2(0, 0), ImVec2(1, 1));
+            return;
+        }
+
+        ImGui::InvisibleButton("Camera view", size,
+            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
+        ImGui::GetWindowDrawList()->AddImage(texture, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+        const auto& io = ImGui::GetIO();
+        CameraMotion motion;
+        // 画像内で始まったドラッグは，ボタンを離すまで画像の外でも継続する．
+        if (ImGui::IsItemActive())
+        {
+            const bool left = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+            const bool middle = ImGui::IsMouseDragging(ImGuiMouseButton_Middle);
+            if (middle || (left && io.KeyShift))
+            {
+                motion.pan_x = io.MouseDelta.x / size.y;
+                motion.pan_y = io.MouseDelta.y / size.y;
+            }
+            else if (left)
+            {
+                motion.orbit_x = io.MouseDelta.x / size.y;
+                motion.orbit_y = io.MouseDelta.y / size.y;
+            }
+        }
+        if (ImGui::IsItemHovered() && ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY))
+        {
+            motion.zoom = io.MouseWheel;
+        }
+        if (camera_->navigate(motion)) camera_changed();
     }
 
     void draw_inspector()
     {
-        ImGui::TextUnformatted("Persistent session / surface display");
-        ImGui::Text("UI: %.1f FPS", ImGui::GetIO().Framerate);
-        
-        const auto counts = statistics();
-        ImGui::Text("Render submissions received: %llu",
-            static_cast<unsigned long long>(counts.received_images));
-        ImGui::Text("Display updates: %llu",
-            static_cast<unsigned long long>(counts.display_updates));
-        
-            if (ImGui::Checkbox("VSync", &vsync_)) window_.set_vsync(vsync_);
-        const bool ready = execution_ && worker_status_.accepting() && !error_;
-        
-        ImGui::BeginDisabled(!ready || render_requested_);
-        if (ImGui::Button("Render again")) render_requested_ = true;
-        ImGui::EndDisabled();
-        
-        float exposure = display_settings_.exposure_ev.value();
-        if (ImGui::SliderFloat("Exposure (EV)", &exposure,
-            image_processing::minimum_exposure_ev, image_processing::maximum_exposure_ev,
-            "%.3f", ImGuiSliderFlags_AlwaysClamp))
+        if (camera_)
         {
-            auto settings = display_settings_;
-            settings.exposure_ev = image_processing::ExposureEv{exposure};
-            set_display_settings(settings);
+            ImGui::BeginDisabled(static_cast<bool>(error_));
+            if (camera_->draw()) camera_changed();
+            ImGui::EndDisabled();
         }
 
-        ImGui::TextWrapped("Exposure only updates the display surface. Resizing the UI does not render or rebuild the scene.");
+        if (ImGui::CollapsingHeader("Image", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            if (presenter_)
+            {
+                const auto width = presenter_->width();
+                const auto height = presenter_->height();
+                ImGui::Text("Resolution: %u x %u", static_cast<unsigned>(width), static_cast<unsigned>(height));
+                ImGui::Text("Aspect ratio: %.3f", static_cast<double>(width) / height);
+            }
+            else
+            {
+                ImGui::TextUnformatted("Preparing image...");
+            }
+            ImGui::BeginDisabled(!can_save_snapshot());
+            if (ImGui::Button("Save snapshot...")) snapshot_panel_.request_open();
+            ImGui::EndDisabled();
+        }
+
+        if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            ImGui::BeginDisabled(static_cast<bool>(error_));
+            float exposure = display_settings_.exposure_ev.value();
+            ImGui::TextUnformatted("Exposure (EV)");
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::SliderFloat("##exposure", &exposure,
+                image_processing::minimum_exposure_ev, image_processing::maximum_exposure_ev,
+                "%.3f", ImGuiSliderFlags_AlwaysClamp))
+            {
+                auto settings = display_settings_;
+                settings.exposure_ev = image_processing::ExposureEv{exposure};
+                set_display_settings(settings);
+            }
+            ImGui::EndDisabled();
+        }
 
         if (error_) ImGui::TextWrapped("%s", error_message_.c_str());
         if (application_.draw_inspector) { ImGui::Separator(); application_.draw_inspector(); }

@@ -26,6 +26,7 @@ public:
     void reset_layout() noexcept { reset_layout_ = true; };
 private:
     bool reset_layout_ = false;
+    double busy_started_at_ = -1.0;
 };
 
 } // namespace renderer::viewer_ui

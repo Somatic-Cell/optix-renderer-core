@@ -55,9 +55,13 @@ public:
     ~RenderSession() noexcept;
 
     RenderSession(const RenderSession&) = delete;
-    RenderSession operator=(const RenderSession&) = delete;
+    RenderSession& operator=(const RenderSession&) = delete;
     RenderSession(RenderSession&&) = delete;
-    RenderSession operator=(RenderSession&&) = delete;
+    RenderSession& operator=(RenderSession&&) = delete;
+
+    // 所有スレッドから，このセッションの画像寸法で prepare_camera した値を渡す．
+    // 次の描画から適用する．投入済みの描画や取得済みの画像は変更しない．
+    void set_camera(const camera::Camera& camera);
 
     // true: 1 下位の描画処理を投入した
     // false: 空きスロットがなく未投入
@@ -78,6 +82,8 @@ public:
     [[nodiscard]] task_execution::MaintenanceStatus collect();
 
     // セッションが投入した GPU処理の完了を待つ．バッチ描画の完了時や終了処理で使う
+    void wait_idle();
+
     [[nodiscard]] CUcontext context() const noexcept;
     [[nodiscard]] std::shared_ptr<const void> context_lifetime() const;
     [[nodiscard]] ImageExtent extent() const noexcept;

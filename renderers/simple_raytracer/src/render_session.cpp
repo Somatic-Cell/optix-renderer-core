@@ -71,6 +71,7 @@ struct ParameterSlot
 {
     cuda::DeviceBuffer parameters;
     cuda::PinnedHostBuffer upload;
+    bool dirty = true;
 
     explicit ParameterSlot(CUcontext context)
     :   parameters(context, sizeof(LaunchParams)), 
@@ -101,6 +102,7 @@ struct RenderSession::Impl
     cuda::Event                                 initialized_;
     gpu::OutputFramePool                        frames_;
     std::vector<ParameterSlot>                  parameters_;
+    OptixTraversableHandle                      traversable_ = 0;
     OptixShaderBindingTable                     sbt_{};
     SessionStatistics                           statistics_{};
 
@@ -239,7 +241,6 @@ struct RenderSession::Impl
             cuda::copy_host_to_device_async(sbt_buffer_.view(), sbt_upload_.view(), stream_);
             ++statistics_.sbt_uploads;
 
-            OptixTraversableHandle traversable = 0;
             optix_backend::check_optix(
                 optixAccelBuild(
                     optix_.handle(),
@@ -251,7 +252,7 @@ struct RenderSession::Impl
                     scratch_.size_bytes(),
                     gas_.device_ptr(),
                     gas_.size_bytes(),
-                    &traversable,
+                    &traversable_,
                     nullptr,
                     0
                 ),
@@ -259,27 +260,27 @@ struct RenderSession::Impl
             );
             ++statistics_.gas_builds;
 
-            for(std::size_t index = 0; index < parameters_.size(); ++index)
-            {
-                auto& slot = parameters_[index];
-                const LaunchParams params{
-                    reinterpret_cast<RGB32f*>(frames_.pixel_address(index)),
-                    options_.extent.width,
-                    options_.extent.height,
-                    traversable,
-                    camera_
-                };
+            // for(std::size_t index = 0; index < parameters_.size(); ++index)
+            // {
+            //     auto& slot = parameters_[index];
+            //     const LaunchParams params{
+            //         reinterpret_cast<RGB32f*>(frames_.pixel_address(index)),
+            //         options_.extent.width,
+            //         options_.extent.height,
+            //         traversable,
+            //         camera_
+            //     };
 
-                std::memcpy(slot.upload.bytes().data(), &params, sizeof(params));
+            //     std::memcpy(slot.upload.bytes().data(), &params, sizeof(params));
 
-                cuda::copy_host_to_device_async(
-                    slot.parameters.view(),
-                    slot.upload.view(),
-                    stream_
-                );
+            //     cuda::copy_host_to_device_async(
+            //         slot.parameters.view(),
+            //         slot.upload.view(),
+            //         stream_
+            //     );
 
-                ++statistics_.parameter_uploads;
-            }
+            //     ++statistics_.parameter_uploads;
+            // }
 
             cuda::record_event(initialized_, stream_);
             current.restore();
@@ -360,7 +361,7 @@ struct RenderSession::Impl
                 return task_execution::MaintenanceStatus::pending;
             }
 
-            // 初期アk専用のバッファは出力画像ハンドルから参照されていないため，ここで解放する
+            // 初期化だけに使うバッファを解放する
             scratch_.close();
             vertex_upload_.close();
             sbt_upload_.close();
@@ -380,18 +381,43 @@ struct RenderSession::Impl
         
     }
 
-    bool try_advance()
+    void require_usable() const
     {
         if (failed_)
         {
             throw std::logic_error("RenderSession failed; reconstruct it before use");
         }
+    }
+
+    void set_camera(const camera::Camera& camera)
+    {
+        require_usable();
+        camera_ = camera;
+        for (auto& slot : parameters_) slot.dirty = true;
+    }
+
+    bool try_advance()
+    {
+        require_usable();
         static_cast<void>(collect());
 
         const bool submitted = frames_.try_submit([this](std::size_t index, gpu::DeviceRGB32fImageView image)
         {
             pending_ = true;
             cuda::ScopedCurrentContext current(cuda_->handle());
+            auto& slot = parameters_[index];
+            if (slot.dirty)
+            {
+                // プールが前回の GPU 処理の完了と画像ハンドルの解放を確認してから呼ぶ．
+                // 初回もここで転送し，同じ pinned バッファを転送中に書き換えない．
+                const LaunchParams params{
+                    reinterpret_cast<RGB32f*>(frames_.pixel_address(index)),
+                    options_.extent.width, options_.extent.height, traversable_, camera_};
+                std::memcpy(slot.upload.bytes().data(), &params, sizeof(params));
+                cuda::copy_host_to_device_async(slot.parameters.view(), slot.upload.view(), stream_);
+                slot.dirty = false;
+                ++statistics_.parameter_uploads;
+            }
             if (options_.diagnose_unwritten_pixels)
             {
                 cuda::fill_device_bytes_async(image.memory, 0xff, stream_);
@@ -417,10 +443,7 @@ struct RenderSession::Impl
 
     void wait_for_frame_slot(std::stop_token stop)
     {
-        if (failed_)
-        {
-             throw std::logic_error("RenderSession failed; reconstruct it before use");
-        }
+        require_usable();
         try 
         { 
             frames_.wait_for_slot(stop); 
@@ -433,10 +456,7 @@ struct RenderSession::Impl
 
     std::optional<gpu::SubmittedRGB32fImage> take_latest_image()
     {
-        if (failed_)
-        {
-            throw std::logic_error("RenderSession failed; reconstruct it before use");
-        }
+        require_usable();
         return frames_.take_latest_image();
     }
 };
@@ -456,6 +476,11 @@ RenderSession::RenderSession(
 }
 
 RenderSession::~RenderSession() noexcept = default;
+
+void RenderSession::set_camera(const camera::Camera& camera)
+{
+    impl_->set_camera(camera);
+}
 
 bool RenderSession::try_advance() 
 {

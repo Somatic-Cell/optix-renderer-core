@@ -40,6 +40,18 @@ public:
         return {session_.context(), session_.context_lifetime()};
     }
 
+    void set_camera(const camera::Camera& prepared) override
+    {
+        if constexpr (requires(S& session) { { session.set_camera(prepared) } -> std::same_as<void>; })
+        {
+            session_.set_camera(prepared);
+        }
+        else
+        {
+            FrameSource::set_camera(prepared);
+        }
+    }
+
     [[nodiscard]] bool try_advance() override 
     { 
         return session_.try_advance(); 

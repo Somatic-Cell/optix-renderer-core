@@ -1,4 +1,5 @@
 #include <renderer/config_io/json_document.hpp>
+#include <renderer/config_io/json_path.hpp>
 
 #include <fstream>
 #include <limits>
@@ -14,13 +15,6 @@ namespace renderer::config_io
 
 namespace 
 {
-
-std::string path_text(const std::filesystem::path& path)
-{
-    const auto text = path.generic_u8string();
-    return std::string(text.begin(), text.end());
-}
-
 
 void require_path(const std::filesystem::path& path)
 {
@@ -101,7 +95,7 @@ nlohmann::json load_json_document(const std::filesystem::path& path)
     // ストリームに異常がないかチェック
     if(!input)
     {
-        throw std::runtime_error("Cannot open configuration: " + path_text(path));
+        throw std::runtime_error("Cannot open configuration: " + path_to_utf8(path));
     }
 
     // パースする
@@ -113,13 +107,13 @@ nlohmann::json load_json_document(const std::filesystem::path& path)
     {
         if(input.bad())
         {
-            throw std::runtime_error("Failed to read configuration: " + path_text(path));
+            throw std::runtime_error("Failed to read configuration: " + path_to_utf8(path));
         }
-        throw std::invalid_argument("Invalid JSON in '" + path_text(path) + "': " + error.what());
+        throw std::invalid_argument("Invalid JSON in '" + path_to_utf8(path) + "': " + error.what());
     }
     catch (const std::invalid_argument& error)
     {
-        throw std::invalid_argument("Configuration '" + path_text(path) + "': " + error.what());
+        throw std::invalid_argument("Configuration '" + path_to_utf8(path) + "': " + error.what());
     }
 }
 
@@ -143,14 +137,14 @@ void save_json_document(
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if(!output)
     {
-        throw std::runtime_error("Cannot open configuration for writing: " + path_text(path));
+        throw std::runtime_error("Cannot open configuration for writing: " + path_to_utf8(path));
     }
 
     output.write(text.data(), static_cast<std::streamsize>(text.size()));
     output.close();
     if (!output)
     {
-        throw std::runtime_error("Failed to write configuration: " + path_text(path));
+        throw std::runtime_error("Failed to write configuration: " + path_to_utf8(path));
     }
 
 }

@@ -38,6 +38,158 @@ std::string glfw_failure(const char* operation)
         + (description ? description : "no GLFW diagnostic");
 }
 
+// 24-bit RGB を ImGui の RGBA 表現に変換する
+constexpr ImVec4 rgb(
+    unsigned int value,
+    float alpha = 1.0f)
+{
+    return ImVec4(
+        static_cast<float>((value >> 16) & 0xffu) / 255.0f,
+        static_cast<float>((value >>  8) & 0xffu) / 255.0f,
+        static_cast<float>( value        & 0xffu) / 255.0f,
+        alpha
+    );
+}
+
+// RGB 成分を維持したままアルファ値を変更する
+constexpr ImVec4 with_alpha(ImVec4 color, float alpha)
+{
+    color.w = alpha;
+    return color;
+}
+
+void apply_viewer_theme()
+{
+    ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::StyleColorsDark(&style);
+
+    // カラーパレット
+    constexpr ImVec4 background        = rgb(0x171614);
+    constexpr ImVec4 background_raised = rgb(0x1c1b19);
+    constexpr ImVec4 panel             = rgb(0x262421);
+    constexpr ImVec4 surface           = rgb(0x35322e);
+    constexpr ImVec4 surface_hover     = rgb(0x4b4740);
+    constexpr ImVec4 surface_active    = rgb(0x5d574d);
+
+    constexpr ImVec4 border            = rgb(0x3f3b35);
+    constexpr ImVec4 muted             = rgb(0x746d61);
+    constexpr ImVec4 text_disabled     = rgb(0x918b80);
+    constexpr ImVec4 text              = rgb(0xe6e2dc);
+
+    constexpr ImVec4 accent            = rgb(0xc69a61);
+    constexpr ImVec4 accent_hover      = rgb(0xdcb47e);
+    constexpr ImVec4 accent_active     = rgb(0xa47d4d);
+
+    constexpr ImVec4 transparent       = rgb(0x000000, 0.0f);
+
+    ImVec4* colors = style.Colors;
+
+    // テキスト
+    colors[ImGuiCol_Text]           = text;
+    colors[ImGuiCol_TextDisabled]   = text_disabled;
+    colors[ImGuiCol_TextLink]       = accent;
+    colors[ImGuiCol_TextSelectedBg] = with_alpha(accent, 0.30f);
+    colors[ImGuiCol_InputTextCursor] = text;
+
+    // 背景
+    colors[ImGuiCol_WindowBg]       = panel;
+    colors[ImGuiCol_ChildBg]        = transparent;
+    colors[ImGuiCol_PopupBg]        = panel;
+    colors[ImGuiCol_MenuBarBg]      = background_raised;
+
+    // 境界線
+    colors[ImGuiCol_Border]         = border;
+    colors[ImGuiCol_BorderShadow]   = transparent;
+
+    // 入力欄
+    colors[ImGuiCol_FrameBg]        = surface;
+    colors[ImGuiCol_FrameBgHovered] = surface_hover;
+    colors[ImGuiCol_FrameBgActive]  = surface_active;
+
+    // タイトルバー
+    colors[ImGuiCol_TitleBg]          = background_raised;
+    colors[ImGuiCol_TitleBgActive]    = panel;
+    colors[ImGuiCol_TitleBgCollapsed] = background;
+
+    // ボタン
+    colors[ImGuiCol_Button]        = surface;
+    colors[ImGuiCol_ButtonHovered] = surface_hover;
+    colors[ImGuiCol_ButtonActive]  = surface_active;
+
+    // ヘッダ・選択可能な項目
+    colors[ImGuiCol_Header]        = surface;
+    colors[ImGuiCol_HeaderHovered] = surface_hover;
+    colors[ImGuiCol_HeaderActive]  = surface_active;
+
+    // チェックボックス
+    colors[ImGuiCol_CheckMark]           = accent;
+    colors[ImGuiCol_CheckboxSelectedBg]  = surface_hover;
+
+    // スライダー
+    colors[ImGuiCol_SliderGrab]       = accent;
+    colors[ImGuiCol_SliderGrabActive] = accent_hover;
+
+    // スクロールバー
+    colors[ImGuiCol_ScrollbarBg]          = background_raised;
+    colors[ImGuiCol_ScrollbarGrab]        = surface_hover;
+    colors[ImGuiCol_ScrollbarGrabHovered] = surface_active;
+    colors[ImGuiCol_ScrollbarGrabActive]  = muted;
+
+    // タブ
+    colors[ImGuiCol_Tab]                       = background_raised;
+    colors[ImGuiCol_TabHovered]                = surface_hover;
+    colors[ImGuiCol_TabSelected]               = surface;
+    colors[ImGuiCol_TabSelectedOverline]       = accent;
+    colors[ImGuiCol_TabDimmed]                 = background;
+    colors[ImGuiCol_TabDimmedSelected]         = panel;
+    colors[ImGuiCol_TabDimmedSelectedOverline] = muted;
+
+    // セパレータ
+    colors[ImGuiCol_Separator]        = border;
+    colors[ImGuiCol_SeparatorHovered] = muted;
+    colors[ImGuiCol_SeparatorActive]  = accent;
+
+    // ウィンドウのリサイズ
+    colors[ImGuiCol_ResizeGrip]        = with_alpha(muted, 0.30f);
+    colors[ImGuiCol_ResizeGripHovered] = accent;
+    colors[ImGuiCol_ResizeGripActive]  = accent_hover;
+
+    // ドッキング
+    colors[ImGuiCol_DockingPreview] = with_alpha(accent, 0.40f);
+    colors[ImGuiCol_DockingEmptyBg] = background;
+
+    // グラフ
+    colors[ImGuiCol_PlotLines]            = text_disabled;
+    colors[ImGuiCol_PlotLinesHovered]     = accent_hover;
+    colors[ImGuiCol_PlotHistogram]        = accent;
+    colors[ImGuiCol_PlotHistogramHovered] = accent_hover;
+
+    // テーブル
+    colors[ImGuiCol_TableHeaderBg]     = surface;
+    colors[ImGuiCol_TableBorderStrong] = surface_hover;
+    colors[ImGuiCol_TableBorderLight]  = border;
+    colors[ImGuiCol_TableRowBg]        = transparent;
+    colors[ImGuiCol_TableRowBgAlt]     = with_alpha(text, 0.035f);
+
+    // ツリーノード
+    colors[ImGuiCol_TreeLines] = border;
+
+    // ドラッグ＆ドロップ
+    colors[ImGuiCol_DragDropTarget]   = accent;
+    colors[ImGuiCol_DragDropTargetBg] = with_alpha(accent, 0.15f);
+
+    // 未保存状態
+    colors[ImGuiCol_UnsavedMarker] = accent_active;
+
+    // キーボードナビゲーション
+    colors[ImGuiCol_NavCursor]             = accent;
+    colors[ImGuiCol_NavWindowingHighlight] = with_alpha(text, 0.70f);
+    colors[ImGuiCol_NavWindowingDimBg]     = with_alpha(background, 0.50f);
+
+    // モーダルウィンドウ
+    colors[ImGuiCol_ModalWindowDimBg] = with_alpha(background, 0.65f);
+}
+
 } // namespace
 
 struct Window::Impl
@@ -185,8 +337,16 @@ struct Window::Impl
             
             io.ConfigWindowsMoveFromTitleBarOnly = true;
             
-            ImGui::StyleColorsDark();
-            ImGui::GetStyle().Colors[ImGuiCol_WindowBg].w = 1.0f;   // 背景は不透明
+            // ImGui::StyleColorsDark();
+            // ImGui::GetStyle().Colors[ImGuiCol_WindowBg].w = 1.0f;   // 背景は不透明
+            apply_viewer_theme();
+
+            // フォントの設定
+            io.FontDefault = io.Fonts->AddFontFromFileTTF(
+                "C:/Windows/Fonts/segoeui.ttf"
+            );
+            ImGui::GetStyle().FontSizeBase = 16.0f;
+            
             base_style_ = ImGui::GetStyle();                        // 一旦 base_style_ に設定を退避
             update_dpi();
 
