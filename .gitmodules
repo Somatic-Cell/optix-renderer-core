@@ -19,3 +19,6 @@
 [submodule "ext/glfw"]
 	path = ext/glfw
 	url = https://github.com/glfw/glfw.git
+[submodule "ext/cuda_sampling"]
+	path = ext/cuda_sampling
+	url = https://github.com/Somatic-Cell/cuda-sampling
