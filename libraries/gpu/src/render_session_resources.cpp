@@ -195,9 +195,14 @@ void RenderSessionResources::require_usable() const
 void RenderSessionResources::wait_for_frame_slot(std::stop_token stop)
 {
     require_usable();
-    for(auto& slot : impl_->parameters_)
+    try
     {
-        slot.dirty = true;
+        impl_->frames_.wait_for_slot(stop);
+    }
+    catch (...)
+    {
+        impl_->failed_ = true;
+        throw;
     }
 }
 
