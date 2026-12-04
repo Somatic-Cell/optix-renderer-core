@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 1920,
+    "height": 1080,
+    "visualization": "mesh_id"
+  },
+  "scene": {
+    "model_path": "../../../assets/main_sponza/NewSponza_Main_glTF_003.gltf"
+  },
+  "camera": {
+    "pose": {
+      "position": [6.0, 1.6, 0.0],
+      "target": [-6.0, 2.5, 0.0],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 60.0
+    }
+  },
+  "output": {
+    "path": "../../../output/sponza.png"
+  }
+}

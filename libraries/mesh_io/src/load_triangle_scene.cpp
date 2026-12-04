@@ -127,6 +127,10 @@ void append_node(
     }
 }
 
+
+} // namespace 
+
+
 scene::TriangleScene load_triangle_scene(const std::filesystem::path& path)
 {
     const auto utf8 = path.u8string();
@@ -157,7 +161,5 @@ scene::TriangleScene load_triangle_scene(const std::filesystem::path& path)
         throw std::runtime_error("Model '" + filename + "': " + error.what());
     }
 }
-
-} // namespace 
 
 } // namespace renderer::mesh_io

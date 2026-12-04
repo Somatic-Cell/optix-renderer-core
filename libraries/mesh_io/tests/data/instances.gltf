@@ -1,0 +1,20 @@
+{
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "translation": [5, -3, 0], "scale": [2, 1, 1], "children": [1, 2] },
+    { "mesh": 0, "translation": [1, 2, 0] },
+    { "mesh": 0, "translation": [-2, 1, 0], "scale": [-1, 1, 1] }
+  ],
+  "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 } }] }],
+  "buffers": [{
+    "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA",
+    "byteLength": 36
+  }],
+  "bufferViews": [{ "buffer": 0, "byteLength": 36 }],
+  "accessors": [{
+    "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+    "min": [0, 0, 0], "max": [1, 1, 0]
+  }]
+}
