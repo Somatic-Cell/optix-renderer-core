@@ -1,0 +1,4 @@
+add_library(renderer_interaction INTERFACE)
+add_library(renderer::interaction ALIAS renderer_interaction)
+target_include_directories(renderer_interaction INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(renderer_interaction INTERFACE cuda_render_math::cuda_render_math)

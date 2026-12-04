@@ -3,7 +3,7 @@ add_library(renderer::simple_raytracer_types ALIAS renderer_simple_raytracer_typ
 target_include_directories(renderer_simple_raytracer_types INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/types/include")
 
 renderer_require_mesh_io()
-add_library(renderer_simple_raytracer STATIC src/pipeline.cpp src/render_session.cpp)
+add_library(renderer_simple_raytracer STATIC src/render_session.cpp)
 add_library(renderer::simple_raytracer ALIAS renderer_simple_raytracer)
 renderer_configure_host(renderer_simple_raytracer)
 target_include_directories(renderer_simple_raytracer

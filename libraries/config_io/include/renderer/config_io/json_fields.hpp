@@ -356,4 +356,23 @@ template<class T, class Fields>
     return writer.take();
 }
 
+// 入れ子の JSON オブジェクトにも，同じフィールドの一覧を読み書きの両方に使う．
+template<class Fields>
+struct JsonObjectCodec
+{
+    Fields fields;
+
+    template<class T>
+    void read(const nlohmann::json& document, T& value) const
+    {
+        read_json_fields_in_place(document, value, fields);
+    }
+
+    template<class T>
+    nlohmann::json write(const T& value) const
+    {
+        return write_json_fields(value, fields);
+    }
+};
+
 }

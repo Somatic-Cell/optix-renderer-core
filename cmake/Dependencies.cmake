@@ -13,6 +13,18 @@ function(renderer_require_submodule directory required_file)
     endif()
 endfunction()
 
+# -----------------------
+# cuda-sampling
+# -----------------------
+# 乱数や点列を使うレンダラが有効なときだけ，外部ターゲットを登録する
+function(renderer_require_cuda_sampling)
+    if(NOT TARGET cuda_sampling::cuda_sampling)
+        renderer_require_submodule(ext/cuda_sampling CMakeLists.txt)
+        add_subdirectory("${renderer_SOURCE_DIR}/ext/cuda_sampling"
+            "${renderer_BINARY_DIR}/cuda_sampling-build" EXCLUDE_FROM_ALL)
+    endif()
+endfunction()
+
 # モデルをファイルから読みだすターゲットが呼ぶ
 function(renderer_require_mesh_io)
     if(NOT TARGET renderer::mesh_io)

@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "direct_lighting",
+    "width": 800,
+    "height": 600,
+    "light_samples": 16,
+    "seed": 1,
+    "visibility": true
+  },
+  "camera": {
+    "pose": {
+      "position": [0, 2, 5],
+      "target": [0, 0, 0],
+      "up": [0, 1, 0]
+    },
+    "projection": { "type": "pinhole", "vertical_fov_degrees": 45 }
+  },
+  "material": {
+    "type": "lambert",
+    "reflectance": [0.7, 0.7, 0.7]
+  },
+  "lights": [
+    {
+      "type": "rectangle",
+      "center": [-1.25, 2, 0.1],
+      "half_u": [0.5, 0.15, 0],
+      "half_v": [0, 0, 0.45],
+      "color": [1, 0.55, 0.3],
+      "radiance_scale": 8,
+      "enabled": true
+    },
+    {
+      "type": "rectangle",
+      "center": [1.25, 1.7, -0.5],
+      "half_u": [0.45, -0.18, 0],
+      "half_v": [0, 0, 0.4],
+      "color": [0.3, 0.55, 1],
+      "radiance_scale": 7,
+      "enabled": true
+    }
+  ],
+  "output": {
+    "path": "../../../output/direct_lighting_two_lights.png",
+    "format": "png",
+    "color_encoding": "srgb",
+    "tone_mapping": "clip",
+    "exposure_ev": 0
+  }
+}

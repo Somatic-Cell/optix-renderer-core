@@ -4,6 +4,7 @@ add_library(renderer_optix_backend STATIC
     src/device_context.cpp
     src/module.cpp
     src/pipeline.cpp
+    src/triangle_pipeline.cpp
 )
 
 # renderer::optix_backend という別名をつける

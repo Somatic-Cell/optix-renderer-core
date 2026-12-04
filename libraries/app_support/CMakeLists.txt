@@ -5,6 +5,7 @@ add_library(renderer_app_support STATIC
     src/output_json.cpp
     src/camera_json.cpp
     src/scene_json.cpp
+    src/rectangle_lights_json.cpp
 )
 add_library(renderer::app_support ALIAS renderer_app_support)
 renderer_configure_host(renderer_app_support)
@@ -13,4 +14,5 @@ target_link_libraries(renderer_app_support PUBLIC
     renderer::config_io 
     renderer::export_settings
     renderer::camera
+    renderer::emitter
 )

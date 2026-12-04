@@ -4,17 +4,13 @@
 #include <renderer/optix_backend/error.hpp>
 #include <renderer/mesh_io/load_triangle_scene.hpp>
 #include <renderer/optix_scene/triangle_scene.hpp>
-#include "pipeline.hpp"
+#include <renderer/optix_backend/triangle_shader_binding_table.hpp>
 #include "launch_params.hpp"
 
-#include <cuda_driver_wrapper/device_buffer.hpp>
-#include <cuda_driver_wrapper/pinned_host_buffer.hpp>
-#include <cuda_driver_wrapper/pinned_host_memory.hpp>
 #include <cuda_driver_wrapper/read_binary_file.hpp>
 
 #include <optix_stubs.h>
 
-#include <array>
 #include <cstddef>
 #include <cstring>
 #include <optional>
@@ -27,18 +23,6 @@ namespace renderer::simple_raytracer
 namespace cuda = cuda_driver_wrapper;
 namespace {
 
-struct alignas(OPTIX_SBT_RECORD_ALIGNMENT) SbtRecord
-{
-    char header[OPTIX_SBT_RECORD_HEADER_SIZE];
-};
-
-struct alignas(OPTIX_SBT_RECORD_ALIGNMENT) HitRecord
-{
-    char header[OPTIX_SBT_RECORD_HEADER_SIZE];
-    MeshHitData data;
-};
-
-static_assert(offsetof(HitRecord, data) == OPTIX_SBT_RECORD_HEADER_SIZE);
 static_assert(std::is_trivially_copyable_v<LaunchParams>);
 static_assert(std::is_standard_layout_v<LaunchParams>);
 
@@ -63,12 +47,10 @@ struct RenderSession::Impl
     camera::Camera                              camera_;
     
     optix_backend::DeviceContext                optix_;
-    std::unique_ptr<detail::Pipeline>           pipeline_;
+    std::unique_ptr<optix_backend::TrianglePipeline>           pipeline_;
 
     std::optional<optix_scene::TriangleScene>     scene_;
-    cuda::DeviceBuffer                          sbt_buffer_;
-    cuda::PinnedHostBuffer                      sbt_upload_;
-    OptixShaderBindingTable                     sbt_{};
+    optix_backend::TriangleShaderBindingTable      sbt_;
     SessionStatistics                           statistics_{};
 
     Impl(
@@ -88,9 +70,11 @@ struct RenderSession::Impl
                 report("Creating the persistent OptiX pipeline...");
             }
             
-            pipeline_ = std::make_unique<detail::Pipeline>(
+            pipeline_ = std::make_unique<optix_backend::TrianglePipeline>(
                 optix_,
-                std::span<const char>(cuda::read_binary_file(module))
+                std::span<const char>(cuda::read_binary_file(module)),
+                optix_backend::TrianglePipelinePrograms{.raygen = "__raygen__camera", .miss = "__miss__background",
+                    .closest_hit = "__closesthit__triangle", .payload_values = 3}
             );
 
             ++statistics_.pipeline_builds;
@@ -102,7 +86,11 @@ struct RenderSession::Impl
             ++statistics_.geometry_uploads;
             statistics_.gas_builds += scene_->meshes().size();
             ++statistics_.ias_builds;
-            build_sbt(scene_->meshes());
+            const auto meshes = scene_->meshes();
+            sbt_.upload(*pipeline_, resources_.stream(), meshes.size(), [meshes](std::size_t i) {
+                return MeshHitData{meshes[i].geometric_normals, static_cast<std::uint32_t>(i)};
+            });
+            ++statistics_.sbt_uploads;
 
             if (report)
             {
@@ -113,44 +101,12 @@ struct RenderSession::Impl
 
     ~Impl() noexcept { resources_.drain_noexcept(); }
 
-    void build_sbt(std::span<const optix_scene::TriangleMeshView> meshes)
-    {
-        std::array<SbtRecord, 2> headers{};
-        optix_backend::check_optix(optixSbtRecordPackHeader(pipeline_->raygen_program(), &headers[0]),
-            "optixSbtRecordPackHeader (raygen)");
-        optix_backend::check_optix(optixSbtRecordPackHeader(pipeline_->miss_program(), &headers[1]),
-            "optixSbtRecordPackHeader (miss)");
-        const auto total_bytes = sizeof(headers) + meshes.size() * sizeof(HitRecord);
-        sbt_buffer_ = cuda::DeviceBuffer(resources_.context(), total_bytes);
-        sbt_upload_ = cuda::PinnedHostBuffer(resources_.context(), total_bytes);
-        auto* bytes = sbt_upload_.bytes().data();
-        std::memcpy(bytes, headers.data(), sizeof(headers));
-        HitRecord hit{};
-        optix_backend::check_optix(optixSbtRecordPackHeader(pipeline_->hitgroup_program(), &hit),
-            "optixSbtRecordPackHeader (hitgroup)");
-        // 各配置の sbtOffset が，参照先メッシュのレコードを選ぶ．
-        for (std::size_t i = 0; i < meshes.size(); ++i)
-        {
-            hit.data = {meshes[i].geometric_normals, static_cast<std::uint32_t>(i)};
-            std::memcpy(bytes + sizeof(headers) + i * sizeof(HitRecord), &hit, sizeof(hit));
-        }
-        sbt_.raygenRecord = sbt_buffer_.device_ptr();
-        sbt_.missRecordBase = sbt_buffer_.device_ptr() + sizeof(SbtRecord);
-        sbt_.missRecordStrideInBytes = sizeof(SbtRecord);
-        sbt_.missRecordCount = 1;
-        sbt_.hitgroupRecordBase = sbt_buffer_.device_ptr() + sizeof(headers);
-        sbt_.hitgroupRecordStrideInBytes = sizeof(HitRecord);
-        sbt_.hitgroupRecordCount = static_cast<unsigned int>(meshes.size());
-        cuda::copy_host_to_device_async(sbt_buffer_.view(), sbt_upload_.view(), resources_.stream());
-        ++statistics_.sbt_uploads;
-    }
-
     task_execution::MaintenanceStatus collect()
     {
         return resources_.collect([&]
         {
             scene_->release_build_inputs();
-            sbt_upload_.close();
+            sbt_.release_upload();
         });
     }
 
@@ -177,7 +133,7 @@ struct RenderSession::Impl
             {
                 optix_backend::check_optix(optixLaunch(
                     pipeline_->handle(), resources_.stream().handle(),
-                    parameters.data, parameters.size_bytes, &sbt_,
+                    parameters.data, parameters.size_bytes, &sbt_.table(),
                     options_.extent.width, options_.extent.height, 1), "optixLaunch");
             });
 
