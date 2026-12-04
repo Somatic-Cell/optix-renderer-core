@@ -1,7 +1,7 @@
 #include "launch_params.hpp"
 
+#include <cuda_render_math/cuda_vector_interop.hpp>
 #include <optix.h>
-#include <vector_functions.h>
 
 #include <cfloat>
 
@@ -22,8 +22,8 @@ extern "C" __global__ void __raygen__camera()
     unsigned int g = 0;
     unsigned int b = 0;
     optixTrace(params.traversable,
-        make_float3(ray.origin.x, ray.origin.y, ray.origin.z),
-        make_float3(ray.direction.x, ray.direction.y, ray.direction.z),
+        cuda_render_math::cuda_interop::to_cuda(ray.origin),
+        cuda_render_math::cuda_interop::to_cuda(ray.direction),
         0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255),
         OPTIX_RAY_FLAG_DISABLE_ANYHIT, 0, 1, 0, r, g, b);
 

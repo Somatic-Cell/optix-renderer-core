@@ -154,12 +154,12 @@ void check_camera_updates(CUdevice device)
     require(session.try_advance(), "First update frame rejected");
     auto old = session.take_latest_image();
     require(old.has_value(), "First update frame missing");
-    session.set_camera(camera::prepare_camera(settings_for(second), options.extent));
+    session.set_camera(settings_for(second));
     require(session.try_advance(), "Second update frame rejected");
     auto current = session.take_latest_image();
     require(current.has_value(), "Second update frame missing");
 
-    session.set_camera(camera::prepare_camera(settings_for(third), options.extent));
+    session.set_camera(settings_for(third));
     require(!session.try_advance(), "Held frames were reused");
     require(session.statistics().parameter_uploads == 2 && session.statistics().render_launches == 2,
         "A refused render uploaded parameters");
@@ -184,6 +184,16 @@ void check_camera_updates(CUdevice device)
     check_image(*current, third, options.extent);
     const auto uploads = session.statistics().parameter_uploads;
     require(uploads == 4, "Dirty parameter slots were not updated exactly once");
+
+    // 無効な設定を拒否しても，設定・準備済みカメラ・転送済みパラメータを維持する．
+    auto invalid = settings_for(third);
+    invalid.pose.target = invalid.pose.position;
+    bool rejected = false;
+    try { session.set_camera(invalid); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "Session accepted invalid camera settings");
+    require(session.camera_settings().pose.target.z == 0.0f,
+        "Rejected update changed the session camera settings");
 
     // 同じカメラでの再描画は，既に転送したパラメータを再利用する．
     updated.reset();

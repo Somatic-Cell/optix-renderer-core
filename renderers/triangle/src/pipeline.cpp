@@ -53,8 +53,13 @@ std::array<OptixProgramGroupDesc, 3> program_descriptions(OptixModule module)
 } // namespace
 
 Pipeline::Pipeline(const optix_backend::DeviceContext& context, std::span<const char> module_code)
-    : module_(context, module_code, module_options(), compile_options()),
-      pipeline_(context, program_descriptions(module_.handle()), compile_options(), link_options())
+    : Pipeline(context, module_code, compile_options())
+{}
+
+Pipeline::Pipeline(const optix_backend::DeviceContext& context, std::span<const char> module_code,
+    const OptixPipelineCompileOptions& options)
+    : module_(context, module_code, module_options(), options),
+      pipeline_(context, program_descriptions(module_.handle()), options, link_options())
 {
 }
 

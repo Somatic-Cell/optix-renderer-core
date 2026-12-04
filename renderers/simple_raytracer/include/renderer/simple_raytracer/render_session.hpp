@@ -38,7 +38,7 @@ struct SessionStatistics
     std::uint64_t parameter_uploads = 0;
     std::uint64_t frame_allocations = 0;
     std::uint64_t render_launches   = 0;
-    std::uint64_t diagnostics_clears = 0;
+    std::uint64_t diagnostic_clears = 0;
 };
 
 class RenderSession final
@@ -59,9 +59,11 @@ public:
     RenderSession(RenderSession&&) = delete;
     RenderSession& operator=(RenderSession&&) = delete;
 
-    // 所有スレッドから，このセッションの画像寸法で prepare_camera した値を渡す．
-    // 次の描画から適用する．投入済みの描画や取得済みの画像は変更しない．
-    void set_camera(const camera::Camera& camera);
+    // 所有スレッドから設定を渡す．準備にはこのセッションの画像寸法を使う
+    // 次の描画から適用する．投入済みの描画や取得済みの画像は変更しない
+    void set_camera(const camera::Settings& camera);
+    [[nodiscard]] camera::Settings camera_settings() const;
+
 
     // true: 1 下位の描画処理を投入した
     // false: 空きスロットがなく未投入
@@ -77,7 +79,7 @@ public:
     // セッションを操作する同じ CPU 所有者が取得し，利用者へハンドルを渡す
     [[nodiscard]] std::optional<gpu::SubmittedRGB32fImage> take_latest_image();
 
-    // セッションの所有者が初期化の完了をポーリングし，完了していなければ一時バッファを解放する
+    // セッションの所有者が初期化の完了をポーリングし，完了していれば一時バッファを解放する
     // 初期化が進行中のときは MaintenanceStatus::pending を返すので，後で再度呼び出すこと
     [[nodiscard]] task_execution::MaintenanceStatus collect();
 

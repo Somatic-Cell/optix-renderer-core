@@ -1,10 +1,15 @@
 #include "../src/camera_panel.hpp"
+#include <renderer/render_viewer/session_frame_source.hpp>
 
 #include <cuda_render_math/vector_geometry.hpp>
 
 #include <cmath>
+#include <cstdint>
 #include <iostream>
+#include <memory>
+#include <optional>
 #include <stdexcept>
+#include <stop_token>
 
 namespace
 {
@@ -112,6 +117,91 @@ void check_startup_config_reset()
     near(std::get<camera::Orthographic>(panel.settings().projection).vertical_extent, 7.5f,
         "Reset lost startup projection parameters");
 }
+
+void check_projection_switch_preserves_parameters()
+{
+    camera::Settings initial;
+    initial.projection = camera::Pinhole{67.0f};
+    CameraPanel panel(initial, {800, 600});
+    require(panel.select_projection(camera::ProjectionKind::orthographic), "Orthographic switch was rejected");
+    auto orthographic = panel.settings();
+    orthographic.projection = camera::Orthographic{7.5f};
+    panel.set_settings(orthographic);
+
+    require(panel.select_projection(camera::ProjectionKind::pinhole), "Pinhole switch was rejected");
+    near(std::get<camera::Pinhole>(panel.settings().projection).vertical_fov_degrees, 67.0f,
+        "Projection switch lost the pinhole parameters");
+    require(panel.select_projection(camera::ProjectionKind::orthographic), "Second orthographic switch was rejected");
+    near(std::get<camera::Orthographic>(panel.settings().projection).vertical_extent, 7.5f,
+        "Projection switch lost the orthographic parameters");
+
+    panel.reset();
+    near(std::get<camera::Pinhole>(panel.settings().projection).vertical_fov_degrees, 67.0f,
+        "Reset lost the initial projection after switching");
+}
+
+// adapter の契約を GPU やウィンドウを作らずに検証する．
+struct SessionWithoutCamera
+{
+    [[nodiscard]] CUcontext context() const { return nullptr; }
+    [[nodiscard]] std::shared_ptr<const void> context_lifetime() const { return {}; }
+    [[nodiscard]] renderer::ImageExtent extent() const { return {1280, 512}; }
+    [[nodiscard]] std::uint32_t frame_slot_count() const { return 2; }
+    [[nodiscard]] bool try_advance() { return false; }
+    void wait_for_frame_slot(std::stop_token) {}
+    [[nodiscard]] std::optional<renderer::gpu::SubmittedRGB32fImage> take_latest_image() { return std::nullopt; }
+    [[nodiscard]] renderer::task_execution::MaintenanceStatus collect()
+    { return renderer::task_execution::MaintenanceStatus::idle; }
+};
+
+struct SessionWithCamera : SessionWithoutCamera
+{
+    camera::Settings settings;
+    explicit SessionWithCamera(camera::Settings initial) : settings(initial) {}
+    [[nodiscard]] camera::Settings camera_settings() const { return settings; }
+    void set_camera(const camera::Settings& next) { settings = next; }
+};
+
+struct SessionWithOnlyGetter : SessionWithoutCamera
+{
+    [[nodiscard]] camera::Settings camera_settings() const { return {}; }
+};
+
+struct SessionWithOnlySetter : SessionWithoutCamera
+{
+    void set_camera(const camera::Settings&) {}
+};
+
+static_assert(renderer::render_viewer::ViewerSession<SessionWithoutCamera>);
+static_assert(renderer::render_viewer::ViewerSession<SessionWithCamera>);
+static_assert(!renderer::render_viewer::ViewerSession<SessionWithOnlyGetter>);
+static_assert(!renderer::render_viewer::ViewerSession<SessionWithOnlySetter>);
+
+void check_source_camera_information()
+{
+    namespace rv = renderer::render_viewer;
+    camera::Settings initial;
+    initial.projection = camera::Orthographic{7.5f};
+    rv::SessionFrameSource<SessionWithCamera> source(initial);
+    const auto info = source.info();
+    require(info.extent.width == 1280 && info.extent.height == 512,
+        "SourceInfo did not preserve the session extent");
+    require(info.camera.has_value(), "Camera support was not reported");
+    CameraPanel panel(*info.camera, info.extent);
+    near(panel.prepared().half_width, 9.375f, "Camera panel used the wrong image aspect ratio");
+
+    auto next = initial;
+    next.pose.position.x = next.pose.target.x = 3.0f;
+    source.set_camera(next);
+    near(source.info().camera->pose.position.x, 3.0f, "Camera settings were not forwarded to the session");
+
+    rv::SessionFrameSource<SessionWithoutCamera> fixed_source;
+    require(!fixed_source.info().camera, "A fixed source advertised camera controls");
+    bool rejected = false;
+    try { fixed_source.set_camera(initial); }
+    catch (const std::logic_error&) { rejected = true; }
+    require(rejected, "A fixed source accepted a camera update");
+}
 } // namespace
 
 int main()
@@ -122,6 +212,8 @@ int main()
         check_projection_and_reset();
         check_invalid_edit();
         check_startup_config_reset();
+        check_projection_switch_preserves_parameters();
+        check_source_camera_information();
         std::cout << "Camera controls: PASS\n";
         return 0;
     }

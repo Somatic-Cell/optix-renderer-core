@@ -25,6 +25,7 @@ public:
     CameraPanel(const camera::Settings& initial, ImageExtent extent);
 
     void set_settings(const camera::Settings& settings);
+    [[nodiscard]] bool select_projection(camera::ProjectionKind projection);
     void reset();
     [[nodiscard]] const camera::Settings& settings() const noexcept { return settings_; }
     [[nodiscard]] const camera::Camera& prepared() const noexcept { return prepared_; }
@@ -42,6 +43,8 @@ private:
     camera::Settings draft_;
     camera::Camera prepared_;
     ImageExtent extent_;
+    camera::Pinhole pinhole_;
+    camera::Orthographic orthographic_;
     std::string error_;
 };
 

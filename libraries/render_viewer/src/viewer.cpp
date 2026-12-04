@@ -12,6 +12,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <exception>
 #include <limits>
 #include <stdexcept>
@@ -91,6 +92,7 @@ struct Viewer::Impl
     // ワーカーが初期化時に一度だけ設定
     // UI は最初の画像を受け取ったあとに読む
     // 初期化中に閉じた場合も，execution_ がワーカーの終了を待ってから display_ を破棄する
+    SourceInfo source_info_;
     std::shared_ptr<SharedOutputTransform> display_;
     std::unique_ptr<Execution> execution_;
     tasks::WorkerStatus worker_status_;
@@ -113,7 +115,7 @@ struct Viewer::Impl
     image_processing::OutputTransformSettings display_settings_;
     std::optional<CameraPanel> camera_;
     // UI が最新の変更だけを保持し，ワーカーが次の要求を受け付けるときに値を渡す
-    std::optional<camera::Camera> pending_camera_;
+    std::optional<camera::Settings> pending_camera_;
     std::uint64_t received_images_ = 0;
     viewer_ui::WorkspacePanels panels_;
 
@@ -124,11 +126,6 @@ struct Viewer::Impl
             validation_(options.validation),
             display_settings_(application_.display)
     {
-        if (application_.camera)
-        {
-            camera_.emplace(application_.camera->settings, application_.camera->extent);
-        }
-
         panels_.draw_render_view = [this] { draw_render_view(); };
         panels_.draw_inspector = [this] { draw_inspector(); };
         panels_.draw_file_menu = [this]
@@ -156,21 +153,30 @@ struct Viewer::Impl
 
     void camera_changed()
     {
-        pending_camera_ = camera_->prepared();
+        pending_camera_ = camera_->settings();
         render_requested_ = true;
+    }
+
+    CameraPanel& camera_controls()
+    {
+        if (!camera_)
+        {
+            throw std::logic_error(received_images_ == 0
+                ? "Camera controls are unavailable until the first renderer result"
+                : "This frame source does not support camera updates");
+        }
+        return *camera_;
     }
 
     void set_camera_settings(const camera::Settings& settings)
     {
-        if (!camera_) throw std::logic_error("This viewer has no camera controls");
-        camera_->set_settings(settings);
+        camera_controls().set_settings(settings);
         camera_changed();
     }
 
     void reset_camera()
     {
-        if (!camera_) throw std::logic_error("This viewer has no camera controls");
-        camera_->reset();
+        camera_controls().reset();
         camera_changed();
     }
 
@@ -191,6 +197,7 @@ struct Viewer::Impl
         worker_status_ = execution_->status();
         if (!presenter_)
         {
+            if (source_info_.camera) camera_.emplace(*source_info_.camera, source_info_.extent);
             const auto view = latest_->image();
             presenter_ = std::make_unique<cuda_gl_display::SurfacePresenter>(
                 view.memory.context, latest_->context_lifetime(), view.width, view.height);
@@ -278,7 +285,8 @@ struct Viewer::Impl
             cuda_gl_display::device_for_current_gl_context(),
             application_.module_directory, validation_};
         execution_ = std::make_unique<Execution>(
-            [factory = std::move(application_.create_source), environment, &display = display_]
+            [factory = std::move(application_.create_source), environment, 
+                &source_info = source_info_, &display = display_]
             (const tasks::TaskContext& task)
             {
                 task.cancellation_point();
@@ -287,6 +295,7 @@ struct Viewer::Impl
                 if (!source) throw std::runtime_error("Frame source is null");
                 task.cancellation_point();
                 task.report("Loading the shared linear/surface transform module...");
+                source_info = source->info();
                 display = std::make_shared<SharedOutputTransform>(source->info(),
                     image_processing::output_transform_module_path(environment.module_directory));
                 return source;
@@ -299,7 +308,7 @@ struct Viewer::Impl
         Execution::Update update;
         if (pending_camera_)
         {
-            update = [prepared = *pending_camera_](FrameSource& source) { source.set_camera(prepared); };
+            update = [settings = *pending_camera_](FrameSource& source) { source.set_camera(settings); };
         }
         if (execution_->try_request(1, std::move(update)))
         {
@@ -424,15 +433,11 @@ struct Viewer::Impl
                 const auto width = presenter_->width();
                 const auto height = presenter_->height();
                 ImGui::Text("Resolution: %u x %u", static_cast<unsigned>(width), static_cast<unsigned>(height));
-                ImGui::Text("Aspect ratio: %.3f", static_cast<double>(width) / height);
             }
             else
             {
                 ImGui::TextUnformatted("Preparing image...");
             }
-            ImGui::BeginDisabled(!can_save_snapshot());
-            if (ImGui::Button("Save snapshot...")) snapshot_panel_.request_open();
-            ImGui::EndDisabled();
         }
 
         if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen))
@@ -441,9 +446,17 @@ struct Viewer::Impl
             float exposure = display_settings_.exposure_ev.value();
             ImGui::TextUnformatted("Exposure (EV)");
             ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::SliderFloat("##exposure", &exposure,
+            bool changed = ImGui::SliderFloat("##exposure", &exposure,
                 image_processing::minimum_exposure_ev, image_processing::maximum_exposure_ev,
-                "%.3f", ImGuiSliderFlags_AlwaysClamp))
+                "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            
+                if (ImGui::Button("Reset exposure"))
+            {
+                exposure = application_.display.exposure_ev.value();
+                changed = true;
+            }
+
+            if (changed)
             {
                 auto settings = display_settings_;
                 settings.exposure_ev = image_processing::ExposureEv{exposure};

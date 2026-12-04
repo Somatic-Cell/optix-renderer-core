@@ -41,9 +41,10 @@ math::vec3d rotate(math::vec3d value, math::vec3d unit_axis, double angle)
 } // namespace
 
 CameraPanel::CameraPanel(const camera::Settings& initial, ImageExtent extent)
-    : initial_(initial), settings_(initial), draft_(initial),
-      prepared_(camera::prepare_camera(initial, extent)), extent_(extent)
-{}
+    : initial_(initial), extent_(extent)
+{
+    set_settings(initial);
+}
 
 void CameraPanel::set_settings(const camera::Settings& settings)
 {
@@ -51,11 +52,28 @@ void CameraPanel::set_settings(const camera::Settings& settings)
     settings_ = settings;
     draft_ = settings;
     prepared_ = prepared;
+    if(const auto* pinhole = std::get_if<camera::Pinhole>(&settings.projection))
+    {
+        pinhole_ = *pinhole;
+    }
+    else
+    {
+        orthographic_ = std::get<camera::Orthographic>(settings.projection);
+    }
     error_.clear();
+}
+
+bool CameraPanel::select_projection(camera::ProjectionKind projection)
+{
+    if (projection == camera::ProjectionKind::pinhole) draft_.projection = pinhole_;
+    else draft_.projection = orthographic_;
+    return accept_edit(draft_);
 }
 
 void CameraPanel::reset()
 {
+    pinhole_ = {};
+    orthographic_ = {};
     set_settings(initial_);
 }
 
@@ -81,14 +99,15 @@ bool CameraPanel::draw()
     edited |= edit_vector("Target", draft_.pose.target);
     edited |= edit_vector("Up", draft_.pose.up);
 
+    bool accepted = false;
     int model = std::holds_alternative<camera::Pinhole>(draft_.projection) ? 0 : 1;
     ImGui::TextUnformatted("Projection");
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::Combo("##projection", &model, "Pinhole\0Orthographic\0"))
     {
-        if (model == 0) draft_.projection = camera::Pinhole{};
-        else draft_.projection = camera::Orthographic{};
-        edited = true;
+        accepted = select_projection(model == 0
+            ? camera::ProjectionKind::pinhole : camera::ProjectionKind::orthographic);
+        edited = false;
     }
     if (auto* pinhole = std::get_if<camera::Pinhole>(&draft_.projection))
     {
@@ -104,7 +123,7 @@ bool CameraPanel::draw()
             0.1f, 1.0f, "%.6g");
     }
 
-    bool accepted = edited && accept_edit(draft_);
+    if (edited) accepted = accept_edit(draft_) || accepted;
     if (ImGui::Button("Reset to initial camera"))
     {
         reset();

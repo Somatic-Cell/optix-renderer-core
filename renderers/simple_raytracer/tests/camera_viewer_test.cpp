@@ -96,7 +96,16 @@ void run()
     options.validation = true;
     rv::Viewer viewer(std::move(application), options);
 
+    require(!viewer.camera_settings(), "Camera settings were available before the source initialized");
+    bool early_update_rejected = false;
+    try { viewer.set_camera_settings(config.camera); }
+    catch (const std::logic_error&) { early_update_rejected = true; }
+    require(early_update_rejected, "Camera update was accepted before source initialization");
+
     wait_for_image(viewer, 1);
+    const auto source_camera = viewer.camera_settings();
+    require(source_camera && std::holds_alternative<renderer::camera::Orthographic>(source_camera->projection),
+        "Viewer did not use the source's initial camera");
     const auto initial = displayed_center();
     require(initial[0] > 100 && initial[3] == 255, "Initial camera missed the triangle");
 

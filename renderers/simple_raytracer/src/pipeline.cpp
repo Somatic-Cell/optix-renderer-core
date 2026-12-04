@@ -15,7 +15,6 @@ OptixPipelineCompileOptions compile_options()
     options.numPayloadValues = 3;
     options.numAttributeValues = 2;
     options.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
-    options.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
     options.pipelineLaunchParamsVariableName = "params";
     options.usesPrimitiveTypeFlags = static_cast<unsigned int>(OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE);
     return options;
@@ -60,9 +59,15 @@ std::array<OptixProgramGroupDesc, 3> program_descriptions(OptixModule module)
 Pipeline::Pipeline(
     const optix_backend::DeviceContext& context, 
     std::span<const char> module_code
-) : module_(context, module_code, module_options(), compile_options()),
-    pipeline_(context, program_descriptions(module_.handle()), compile_options(), link_options())
-{
-}
+) : Pipeline(context, module_code, compile_options())
+{}
+
+Pipeline::Pipeline(
+    const optix_backend::DeviceContext& context, 
+    std::span<const char> module_code,
+    const OptixPipelineCompileOptions& options
+) : module_(context, module_code, module_options(), options),
+    pipeline_(context, program_descriptions(module_.handle()), options, link_options())
+{}
 
 } // namespace renderer::simple_raytracer::detail

@@ -64,7 +64,7 @@ Json configured_document(bool orthographic)
         {"target", {-1.0, 2.5, -3.0}},
         {"up", {0.0, 2.0, 0.0}}
     };
-    document["camera"]["model"] = orthographic
+    document["camera"]["projection"] = orthographic
         ? Json{{"type", "orthographic"}, {"vertical_extent", 3.5}}
         : Json{{"type", "pinhole"}, {"vertical_fov_degrees", 62.5}};
     return document;
@@ -93,12 +93,28 @@ int main(int argc, char** argv)
             }
         });
 
+        test("旧名 model は読み込み時だけ受け付ける", []
+        {
+            for (const bool orthographic : {false, true})
+            {
+                auto document = configured_document(orthographic);
+                const auto expected = document;
+                document["camera"]["model"] = document["camera"]["projection"];
+                document["camera"].erase("projection");
+                require(Json(document.get<RenderConfig>()) == expected,
+                    "旧名から読み込んだカメラが projection として保存されません");
+
+                document["camera"]["projection"] = expected["camera"]["projection"];
+                rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "projection");
+            }
+        });
+
         test("omitted camera fields use defaults", []
         {
             const auto expected = defaults();
             require(expected["renderer"]["type"] == "simple_raytracer", "renderer tag changed");
             require(expected["output"]["path"] == "simple_raytracer.png", "default output changed");
-            require(expected["camera"]["model"]
+            require(expected["camera"]["projection"]
                 == Json{{"type", "pinhole"}, {"vertical_fov_degrees", 45.0}}, "default camera model changed");
             require(expected["camera"]["pose"] == Json{
                 {"position", {0.0, 0.0, 2.0}}, {"target", {0.0, 0.0, 0.0}}, {"up", {0.0, 1.0, 0.0}}},
@@ -106,12 +122,12 @@ int main(int argc, char** argv)
             for (const auto& document : {
                      Json{{"schema_version", 1}},
                      Json{{"schema_version", 1}, {"camera", Json::object()}},
-                     Json{{"schema_version", 1}, {"camera", {{"pose", Json::object()}, {"model", Json::object()}}}}})
+                     Json{{"schema_version", 1}, {"camera", {{"pose", Json::object()}, {"projection", Json::object()}}}}})
             {
                 require(Json(document.get<RenderConfig>()) == expected, "omitted fields changed defaults");
             }
             auto document = Json{{"schema_version", 1},
-                {"camera", {{"model", {{"type", "orthographic"}}}}}};
+                {"camera", {{"projection", {{"type", "orthographic"}}}}}};
             require(std::get<camera::Orthographic>(document.get<RenderConfig>().camera.projection).vertical_extent == 2.0f,
                 "orthographic default extent changed");
 
@@ -137,7 +153,7 @@ int main(int argc, char** argv)
 
         test("camera objects and fields are strict", []
         {
-            for (const char* path : {"/camera", "/camera/pose", "/camera/model"})
+            for (const char* path : {"/camera", "/camera/pose", "/camera/projection"})
             {
                 for (const auto& invalid : {Json(nullptr), Json::array(), Json(true), Json("pinhole")})
                 {
@@ -152,14 +168,14 @@ int main(int argc, char** argv)
             for (const auto& invalid : {Json("thin_lens"), Json(1), Json(false), Json(nullptr)})
             {
                 auto document = defaults();
-                document["camera"]["model"]["type"] = invalid;
+                document["camera"]["projection"]["type"] = invalid;
                 rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "type");
             }
             auto pinhole = defaults();
-            pinhole["camera"]["model"]["vertical_extent"] = 2.0;
+            pinhole["camera"]["projection"]["vertical_extent"] = 2.0;
             rejects([&] { static_cast<void>(pinhole.get<RenderConfig>()); }, "vertical_extent");
             auto orthographic = configured_document(true);
-            orthographic["camera"]["model"]["vertical_fov_degrees"] = 45.0;
+            orthographic["camera"]["projection"]["vertical_fov_degrees"] = 45.0;
             rejects([&] { static_cast<void>(orthographic.get<RenderConfig>()); }, "vertical_fov_degrees");
         });
 
@@ -167,7 +183,7 @@ int main(int argc, char** argv)
         {
             auto document = defaults();
             document["camera"]["pose"]["position"] = Json::array({-3, 1.25, 4u});
-            document["camera"]["model"]["vertical_fov_degrees"] = 60;
+            document["camera"]["projection"]["vertical_fov_degrees"] = 60;
             const auto config = document.get<RenderConfig>();
             require(config.camera.pose.position.x == -3.0f
                 && config.camera.pose.position.y == 1.25f && config.camera.pose.position.z == 4.0f,
@@ -187,7 +203,7 @@ int main(int argc, char** argv)
                 {
                     auto document = configured_document(orthographic);
                     const char* field = orthographic ? "vertical_extent" : "vertical_fov_degrees";
-                    document["camera"]["model"][field] = invalid;
+                    document["camera"]["projection"][field] = invalid;
                     rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, field);
                 }
                 auto document = defaults();
@@ -202,7 +218,7 @@ int main(int argc, char** argv)
             const Json before = original;
             auto invalid = configured_document(false);
             invalid["camera"]["pose"]["position"] = {1.0, 2.0, 3.0};
-            invalid["camera"]["model"]["vertical_extent"] = 2.0;
+            invalid["camera"]["projection"]["vertical_extent"] = 2.0;
             rejects([&] { invalid.get_to(original); }, "vertical_extent");
             require(Json(original) == before, "partial camera update escaped into the config");
 
@@ -212,6 +228,58 @@ int main(int argc, char** argv)
             const auto camera_before = codec.write(settings);
             rejects([&] { codec.read(invalid["camera"], settings); }, "vertical_extent");
             require(codec.write(settings) == camera_before, "camera codec leaked a partial update");
+        });
+
+        test("無効なカメラは config の読み込みと書き出しで拒否する", []
+        {
+            for (const int invalid_case : {0, 1, 2, 3})
+            {
+                auto document = defaults();
+                std::string_view field;
+                switch (invalid_case)
+                {
+                case 0:
+                    document["camera"]["projection"]["vertical_fov_degrees"] = 200.0;
+                    field = "vertical_fov_degrees";
+                    break;
+                case 1:
+                    document["camera"]["pose"]["target"] = document["camera"]["pose"]["position"];
+                    field = "target";
+                    break;
+                case 2:
+                    document["camera"]["pose"]["up"] = {0.0, 0.0, 1.0};
+                    field = "up";
+                    break;
+                default:
+                    document["camera"]["projection"] = {{"type", "orthographic"}, {"vertical_extent", 0.0}};
+                    field = "vertical_extent";
+                    break;
+                }
+
+                auto previous = configured_document(true).get<RenderConfig>();
+                const Json before = previous;
+                rejects([&] { document.get_to(previous); }, field);
+                require(Json(previous) == before, "無効なカメラで既存の config が変更されました");
+
+                // Codec は文書の変換を担当し，寸法を含む検証は RenderConfig が担当する．
+                auto invalid = RenderConfig{};
+                renderer::app_support::CameraSettingsCodec{}.read(document["camera"], invalid.camera);
+                rejects([&] { static_cast<void>(Json(invalid)); }, field);
+            }
+        });
+
+        test("カメラ検証エラーに設定ファイル名を付ける", [&]
+        {
+            const auto root = std::filesystem::absolute(argv[1]).lexically_normal();
+            std::filesystem::create_directories(root);
+            const auto path = root / "invalid-camera.json";
+            auto document = defaults();
+            document["camera"]["projection"]["vertical_fov_degrees"] = 200.0;
+            io::save_json_document(path, document);
+            rejects([&] { static_cast<void>(renderer::simple_raytracer::load_render_config(path)); },
+                "Configuration '");
+            rejects([&] { static_cast<void>(renderer::simple_raytracer::load_render_config(path)); },
+                "invalid-camera.json");
         });
 
         test("nonfinite camera values cannot be serialized", []

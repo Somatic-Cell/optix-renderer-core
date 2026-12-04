@@ -17,7 +17,11 @@ target_link_libraries(renderer_simple_raytracer
 renderer_add_optix_module(renderer_simple_raytracer_module device/programs.cu
     STAGE_AS simple_raytracer/programs.optixir)
 target_include_directories(renderer_simple_raytracer_module PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/shared")
-target_link_libraries(renderer_simple_raytracer_module PRIVATE renderer::camera renderer::image_types)
+# デバイス側はカメラのヘッダだけを使う
+target_link_libraries(renderer_simple_raytracer_module PRIVATE
+    "$<COMPILE_ONLY:renderer::camera>"
+    renderer::image_types
+)
 renderer_require_gpu_module(renderer_simple_raytracer renderer_simple_raytracer_module
     RENDERER_SIMPLE_RAYTRACER_MODULE_PATH)
 add_subdirectory(config)

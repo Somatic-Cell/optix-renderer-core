@@ -13,13 +13,25 @@
 namespace renderer::render_viewer
 {
 
+template<class S>
+concept CameraSession = requires(S& session, const S& source, const camera::Settings& settings)
+{
+    { source.camera_settings() } -> std::convertible_to<camera::Settings>;
+    { session.set_camera(settings) } -> std::same_as<void>;
+};
+
 // 表示には，GPU に投入済みの画像と，表示処理が同じコンテキストを使うための情報が必要
 template<class S>
 concept ViewerSession = render_execution::RenderSessionFor<S, gpu::SubmittedRGB32fImage> && requires(const S& source)
 {
-    SourceInfo{source.context(), source.context_lifetime()};
+    { source.context() } -> std::convertible_to<CUcontext>;
+    { source.context_lifetime() } -> std::convertible_to<std::shared_ptr<const void>>;
+    { source.extent() } -> std::same_as<ImageExtent>;
     { source.frame_slot_count() } -> std::convertible_to<std::uint32_t>;
-};
+} && (CameraSession<S> || (
+    !requires(const S& source) { source.camera_settings(); }
+    && ! requires(S& session, const camera::Settings& settings) { session.set_camera(settings); }
+));
 
 template<ViewerSession S>
 class SessionFrameSource final : public FrameSource
@@ -37,18 +49,29 @@ public:
 
     [[nodiscard]] SourceInfo info() const override
     {
-        return {session_.context(), session_.context_lifetime()};
+        SourceInfo result{
+            session_.context(), 
+            session_.context_lifetime(), 
+            session_.extent(), 
+            std::nullopt
+        };
+
+        if constexpr (CameraSession<S>)
+        {
+            result.camera = session_.camera_settings();
+        }
+        return result;
     }
 
-    void set_camera(const camera::Camera& prepared) override
+    void set_camera(const camera::Settings& settings) override
     {
-        if constexpr (requires(S& session) { { session.set_camera(prepared) } -> std::same_as<void>; })
+        if constexpr (CameraSession<S>)
         {
-            session_.set_camera(prepared);
+            session_.set_camera(settings);
         }
         else
         {
-            FrameSource::set_camera(prepared);
+            FrameSource::set_camera(settings);
         }
     }
 

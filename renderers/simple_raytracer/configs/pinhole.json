@@ -15,7 +15,7 @@
       "target": [0.0, 0.0, 0.0],
       "up": [0.0, 1.0, 0.0]
     },
-    "model": {
+    "projection": {
       "type": "pinhole",
       "vertical_fov_degrees": 45.0
     }

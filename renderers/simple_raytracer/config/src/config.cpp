@@ -38,7 +38,7 @@ constexpr auto config_fields = [](auto& fields, auto& value)
     fields.field("output", value.output, app_support::OutputSettingsCodec{});
 };
 
-void validate_output_dimensions(const RenderConfig& value)
+void validate_config(const RenderConfig& value)
 {
     try
     {
@@ -52,6 +52,9 @@ void validate_output_dimensions(const RenderConfig& value)
     {
         throw std::invalid_argument(error.what());
     }
+
+    // 読み込み境界でも描画時と同じ規則を使い，姿勢・投影と画像寸法を検証する．
+    static_cast<void>(camera::prepare_camera(value.camera, value.renderer.extent));
 }
 
 } // namespace
@@ -71,13 +74,13 @@ void from_json(const nlohmann::json& document, RenderConfig& value)
 {
     RenderConfig candidate;
     config_io::read_json_fields_in_place(document, candidate, config_fields);
-    validate_output_dimensions(candidate);
+    validate_config(candidate);
     value = std::move(candidate);
 }
 
 void to_json(nlohmann::json& document, const RenderConfig& value)
 {
-    validate_output_dimensions(value);
+    validate_config(value);
     document = config_io::write_json_fields(value, config_fields);
 }
 

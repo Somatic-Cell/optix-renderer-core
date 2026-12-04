@@ -85,13 +85,27 @@ struct ProjectionCodec
 constexpr auto camera_fields = [](auto& fields, auto& value)
 {
     fields.field("pose", value.pose, PoseCodec{});
-    fields.field("model", value.projection, ProjectionCodec{});
+    fields.field("projection", value.projection, ProjectionCodec{});
 };
 
 } // namespace 
 
 void CameraSettingsCodec::read(const nlohmann::json& document, camera::Settings& value) const
 {
+    // schema_version 1 の既存ファイルも読めるよう，旧名は入力時だけ受け付ける
+    // 両方を指定した場合は，どちらかを暗黙に優先せずエラーにする
+    if (document.contains("model"))
+    {
+        if (document.contains("projection"))
+            throw std::invalid_argument("specify only 'projection'; 'model' is its legacy name");
+        auto candidate = value;
+        config_io::JsonObjectReader reader(document);
+        reader.field("pose", candidate.pose, PoseCodec{});
+        reader.field("model", candidate.projection, ProjectionCodec{});
+        reader.finish();
+        value = std::move(candidate);
+        return;
+    }
     config_io::read_json_fields(document, value, camera_fields);
 }
 

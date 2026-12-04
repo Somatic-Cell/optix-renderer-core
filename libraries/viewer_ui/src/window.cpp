@@ -7,11 +7,18 @@
 
 #include "platform/window_theme.hpp"
 
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
+#include <span>
 #include <stdexcept>
 #include <thread>
 
@@ -36,6 +43,63 @@ std::string glfw_failure(const char* operation)
     const int code = glfwGetError(&description);
     return std::string(operation) + " failed (" + std::to_string(code) + "): "
         + (description ? description : "no GLFW diagnostic");
+}
+
+ImFont* add_first_available_font(
+    ImFontAtlas& atlas,
+    std::span<const std::filesystem::path> paths,
+    bool merge)
+{
+    ImFontConfig config;
+    config.Flags |= ImFontFlags_NoLoadError;
+    config.MergeMode = merge;
+    for (const auto& path : paths)
+    {
+        const auto utf8 = path.u8string();
+        if (ImFont* font = atlas.AddFontFromFileTTF(
+            reinterpret_cast<const char*>(utf8.c_str()), 0.0f, &config))
+        {
+            return font;
+        }
+    }
+    return nullptr;
+}
+
+void configure_viewer_fonts(ImGuiIO& io)
+{
+#if defined(_WIN32)
+    std::array<wchar_t, MAX_PATH> windows_directory{};
+    const auto length = GetWindowsDirectoryW(
+        windows_directory.data(), static_cast<UINT>(windows_directory.size()));
+    if (length == 0 || length >= windows_directory.size())
+    {
+        io.FontDefault = io.Fonts->AddFontDefault();
+        return;
+    }
+    const auto directory = std::filesystem::path(windows_directory.data()) / "Fonts";
+    const std::array primary{directory / "segoeui.ttf"};
+    const std::array japanese{directory / "meiryo.ttc", directory / "YuGothR.ttc"};
+#elif defined(__APPLE__)
+    const std::array primary{
+        std::filesystem::path("/System/Library/Fonts/Helvetica.ttc")};
+    const std::array japanese{
+        std::filesystem::path(u8"/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc")};
+#else
+    const std::array primary{
+        std::filesystem::path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        std::filesystem::path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf")};
+    const std::array japanese{
+        std::filesystem::path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+        std::filesystem::path("/usr/share/fonts/truetype/noto/NotoSansJP-Regular.ttf"),
+        std::filesystem::path("/usr/share/fonts/truetype/ipafont-gothic/ipag.ttf")};
+#endif
+
+    io.FontDefault = add_first_available_font(*io.Fonts, primary, false);
+    if (!io.FontDefault) io.FontDefault = io.Fonts->AddFontDefault();
+
+    // ImGui 1.92 以降は，基本フォントにない文字を追加フォントから必要時に読み込む．
+    // 日本語フォントが未導入でも起動を続けるが，その環境では日本語の表示を保証しない．
+    static_cast<void>(add_first_available_font(*io.Fonts, japanese, true));
 }
 
 // 24-bit RGB を ImGui の RGBA 表現に変換する
@@ -342,10 +406,8 @@ struct Window::Impl
             apply_viewer_theme();
 
             // フォントの設定
-            io.FontDefault = io.Fonts->AddFontFromFileTTF(
-                "C:/Windows/Fonts/segoeui.ttf"
-            );
             ImGui::GetStyle().FontSizeBase = 16.0f;
+            configure_viewer_fonts(io);
             
             base_style_ = ImGui::GetStyle();                        // 一旦 base_style_ に設定を退避
             update_dpi();
