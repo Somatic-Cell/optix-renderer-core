@@ -301,7 +301,7 @@ struct Viewer::Impl
         {
             update = [prepared = *pending_camera_](FrameSource& source) { source.set_camera(prepared); };
         }
-        if (execution_->try_request())
+        if (execution_->try_request(1, std::move(update)))
         {
             render_requested_ = false;
             pending_camera_.reset();
@@ -532,6 +532,27 @@ image_processing::OutputTransformSettings Viewer::display_settings() const
 {
     impl_->window_.require_owner_thread();
     return impl_->display_settings_; 
+}
+
+void Viewer::set_camera_settings(const camera::Settings& settings)
+{
+    impl_->window_.require_owner_thread();
+    if (impl_->error_) std::rethrow_exception(impl_->error_);
+    impl_->set_camera_settings(settings);
+}
+
+std::optional<camera::Settings> Viewer::camera_settings() const
+{
+    impl_->window_.require_owner_thread();
+    if (!impl_->camera_) return std::nullopt;
+    return impl_->camera_->settings();
+}
+
+void Viewer::reset_camera()
+{
+    impl_->window_.require_owner_thread();
+    if (impl_->error_) std::rethrow_exception(impl_->error_);
+    impl_->reset_camera();
 }
 
 bool Viewer::try_save_snapshot(std::filesystem::path path)

@@ -38,7 +38,7 @@ struct OutputPathCodec
     void read(const Json& document, std::filesystem::path& value) const 
     {
         std::filesystem::path candidate;
-        config_io::JsonValueCodec{}.read(document, candidate);
+        config_io::JsonPathCodec{}.read(document, candidate);
         validate_output_path(candidate);
         value = std::move(candidate);
     }

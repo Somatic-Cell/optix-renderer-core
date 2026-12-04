@@ -365,10 +365,6 @@ struct RenderSession::Impl
             scratch_.close();
             vertex_upload_.close();
             sbt_upload_.close();
-            for(auto& slot : parameters_)
-            {
-                slot.upload.close();
-            }
 
             setup_retired_ = true;
             return task_execution::MaintenanceStatus::idle;
@@ -500,6 +496,11 @@ std::optional<gpu::SubmittedRGB32fImage> RenderSession::take_latest_image()
 task_execution::MaintenanceStatus RenderSession::collect()
 {
     return impl_->collect();
+}
+
+void RenderSession::wait_idle()
+{
+    impl_->wait_idle();
 }
 
 CUcontext RenderSession::context() const noexcept

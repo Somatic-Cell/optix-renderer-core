@@ -3,7 +3,7 @@
 
 namespace renderer::config_io
 {
-std::string path_to_tf8(const std::filesystem::path& path)
+std::string path_to_utf8(const std::filesystem::path& path)
 {
     const auto text = path.generic_u8string();
     return std::string(text.begin(), text.end());

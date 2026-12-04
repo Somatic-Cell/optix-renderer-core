@@ -83,8 +83,13 @@ void to_json(nlohmann::json& document, const RenderConfig& value)
 
 RenderConfig load_render_config(const std::filesystem::path& path)
 {
-    return app_support::load_config_file<RenderConfig>(path);
+    const auto config_path = app_support::absolute_config_path(path);
+    auto config = app_support::load_config_file<RenderConfig>(config_path);
+    config.output.path = app_support::resolve_config_path(
+        config_path.parent_path(), config.output.path);
+    return config;
 }
+
 void save_render_config(const std::filesystem::path& path, const RenderConfig& config)
 {
     const auto config_path = app_support::absolute_config_path(path);
