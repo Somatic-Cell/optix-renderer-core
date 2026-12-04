@@ -13,6 +13,15 @@ function(renderer_require_submodule directory required_file)
     endif()
 endfunction()
 
+# モデルをファイルから読みだすターゲットが呼ぶ
+function(renderer_require_mesh_io)
+    if(NOT TARGET renderer::mesh_io)
+        add_subdirectory("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../libraries/mesh_io"
+            "${renderer_BINARY_DIR}/libraries/mesh_io"
+        )
+    endif()
+endfunction()
+
 # -----------------------
 # OptiX SDK
 # -----------------------

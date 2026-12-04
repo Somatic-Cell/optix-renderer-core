@@ -33,8 +33,8 @@ struct SharedOutputTransform
     std::shared_ptr<const void> context_lifetime;
     image_processing::OutputTransform transform;
 
-    SharedOutputTransform(SourceInfo info, const std::filesystem::path& path)
-        : context_lifetime(std::move(info.context_lifetime)), transform(info.context, path) {}
+    SharedOutputTransform(const SourceInfo& info, const std::filesystem::path& path)
+        : context_lifetime(info.context_lifetime), transform(info.context, path) {}
 };
 
 using Execution = render_execution::RenderExecution<FrameSource>;
@@ -116,6 +116,7 @@ struct Viewer::Impl
     std::optional<CameraPanel> camera_;
     // UI が最新の変更だけを保持し，ワーカーが次の要求を受け付けるときに値を渡す
     std::optional<camera::Settings> pending_camera_;
+    std::optional<std::size_t> pending_visualization_;
     std::uint64_t received_images_ = 0;
     viewer_ui::WorkspacePanels panels_;
 
@@ -172,6 +173,16 @@ struct Viewer::Impl
     {
         camera_controls().set_settings(settings);
         camera_changed();
+    }
+
+    void set_visualization(std::size_t index)
+    {
+        if (!presenter_ || index >= source_info_.visualization_names.size())
+            throw std::out_of_range("Visualization is unavailable");
+        if (index == source_info_.visualization_index) return;
+        source_info_.visualization_index = index;
+        pending_visualization_ = index;
+        render_requested_ = true;
     }
 
     void reset_camera()
@@ -296,7 +307,10 @@ struct Viewer::Impl
                 task.cancellation_point();
                 task.report("Loading the shared linear/surface transform module...");
                 source_info = source->info();
-                display = std::make_shared<SharedOutputTransform>(source->info(),
+                if (!source_info.visualization_names.empty()
+                    && source_info.visualization_index >= source_info.visualization_names.size())
+                    throw std::logic_error("Invalid initial visualization index");
+                display = std::make_shared<SharedOutputTransform>(source_info,
                     image_processing::output_transform_module_path(environment.module_directory));
                 return source;
             });
@@ -305,15 +319,16 @@ struct Viewer::Impl
     void submit_request()
     {
         if (!execution_ || !render_requested_ || !worker_status_.accepting()) return;
-        Execution::Update update;
-        if (pending_camera_)
+        const auto update = [camera = pending_camera_, mode = pending_visualization_](FrameSource& source)
         {
-            update = [settings = *pending_camera_](FrameSource& source) { source.set_camera(settings); };
-        }
-        if (execution_->try_request(1, std::move(update)))
+            if (camera) source.set_camera(*camera);
+            if (mode) source.set_visualization(*mode);
+        };
+        if (execution_->try_request(1, update))
         {
             render_requested_ = false;
             pending_camera_.reset();
+            pending_visualization_.reset();
             worker_status_ = execution_->status();
         }
     }
@@ -443,6 +458,20 @@ struct Viewer::Impl
         if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen))
         {
             ImGui::BeginDisabled(static_cast<bool>(error_));
+            if (presenter_ && !source_info_.visualization_names.empty())
+            {
+                const auto& names = source_info_.visualization_names;
+                const auto selected = source_info_.visualization_index;
+                if (ImGui::BeginCombo("Visualization", names[selected].c_str()))
+                {
+                    for (std::size_t i = 0; i < names.size(); ++i)
+                    {
+                        if (ImGui::Selectable(names[i].c_str(), i == selected)) set_visualization(i);
+                        if (i == selected) ImGui::SetItemDefaultFocus();
+                    }
+                    ImGui::EndCombo();
+                }
+            }
             float exposure = display_settings_.exposure_ev.value();
             ImGui::TextUnformatted("Exposure (EV)");
             ImGui::SetNextItemWidth(-FLT_MIN);
@@ -533,6 +562,13 @@ void Viewer::request_render()
     impl_->window_.require_owner_thread();
     if (impl_->error_) std::rethrow_exception(impl_->error_);
     impl_->render_requested_ = true;
+}
+
+void Viewer::set_visualization(std::size_t index)
+{
+    impl_->window_.require_owner_thread();
+    if (impl_->error_) std::rethrow_exception(impl_->error_);
+    impl_->set_visualization(index);
 }
 
 void Viewer::set_display_settings(const image_processing::OutputTransformSettings& settings)

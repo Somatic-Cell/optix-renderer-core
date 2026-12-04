@@ -75,11 +75,12 @@ ExpectedPixel expected_pixel(const Case& test, renderer::ImageExtent extent, Pix
     const double y = test.y + ny * half_height;
 
     // 頂点 (-0.75, -0.65)，(0.75, -0.65)，(0, 0.75) の重心座標．
-    const double blue = (y + 0.65) / 1.4;
-    const double green = (1.0 - blue) / 2.0 + x / 1.5;
-    const double red = 1.0 - green - blue;
-    const bool hit = red >= 0.0 && green >= 0.0 && blue >= 0.0;
-    return hit ? ExpectedPixel{{red, green, blue}, true}
+    const double w = (y + 0.65) / 1.4;
+    const double v = (1.0 - w) / 2.0 + x / 1.5;
+    const double u = 1.0 - v - w;
+    const bool hit = u >= 0.0 && v >= 0.0 && w >= 0.0;
+    // 頂点の巻き順から幾何法線は +Z となり，カメラが裏側でも同じ色になる．
+    return hit ? ExpectedPixel{{0.5, 0.5, 1.0}, true}
                : ExpectedPixel{{0.02, 0.03, 0.05}, false};
 }
 
@@ -93,9 +94,9 @@ void check_image(const renderer::gpu::SubmittedRGB32fImage& frame,
 {
     cdw::synchronize_event(frame.completion_event());
 
-    // 中心，左右，上下，背景を調べる．三角形の辺から離した画素を選ぶ．
+    // 各カメラで異なる輪郭を検出できるよう，辺から離れた内側・外側の画素を選ぶ．
     constexpr std::array<PixelPosition, 7> samples{{
-        {48, 32}, {36, 32}, {60, 32}, {48, 20}, {48, 44}, {0, 0}, {95, 63}}};
+        {48, 32}, {36, 32}, {50, 50}, {52, 54}, {48, 44}, {0, 0}, {95, 63}}};
     const auto image = frame.image();
     unsigned int hits = 0;
     unsigned int misses = 0;
@@ -127,6 +128,7 @@ void check_case(CUdevice device, const Case& test)
 {
     renderer::simple_raytracer::SessionOptions options;
     options.extent = {96, 64};
+    options.visualization = renderer::simple_raytracer::Visualization::geometric_normal;
     options.camera = settings_for(test);
     options.optix_validation = true;
     renderer::simple_raytracer::RenderSession session(device,
@@ -145,6 +147,7 @@ void check_camera_updates(CUdevice device)
     const Case third{"update: back", camera::Orthographic{3.0f}, 0.2f, -0.15f, -2.0f};
     rt::SessionOptions options;
     options.extent = {96, 64};
+    options.visualization = renderer::simple_raytracer::Visualization::geometric_normal;
     options.camera = settings_for(first);
     options.optix_validation = true;
     rt::RenderSession session(device, rt::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
@@ -204,7 +207,7 @@ void check_camera_updates(CUdevice device)
     const auto statistics = session.statistics();
     require(statistics.parameter_uploads == uploads && statistics.render_launches == 5,
         "Unchanged camera caused an unnecessary parameter upload");
-    require(statistics.pipeline_builds == 1 && statistics.gas_builds == 1
+    require(statistics.pipeline_builds == 1 && statistics.gas_builds == 1 && statistics.ias_builds == 1
         && statistics.geometry_uploads == 1 && statistics.sbt_uploads == 1
         && statistics.frame_allocations == 2, "Camera update rebuilt persistent scene resources");
 }

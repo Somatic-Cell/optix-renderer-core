@@ -1,6 +1,7 @@
 #include "launch_params.hpp"
 
 #include <cuda_render_math/cuda_vector_interop.hpp>
+#include <cuda_render_math/vector_geometry.hpp>
 #include <optix.h>
 
 #include <cfloat>
@@ -38,10 +39,34 @@ extern "C" __global__ void __miss__background()
     optixSetPayload_2(__float_as_uint(0.05f));
 }
 
+namespace
+{
+__device__ cuda_render_math::vec3f mesh_color(unsigned int id)
+{
+    // 24 ビットの範囲で色を巡回し，近いメッシュ番号にも異なる色を割り当てる．
+    const unsigned int bits = 0x59c8f1u + 0x9e3779u * id;
+    const auto channel = [](unsigned int byte) { return 0.12f + (0.80f / 255.0f) * (byte & 255u); };
+    return {channel(bits >> 16), channel(bits >> 8), channel(bits)};
+}
+
+__device__ cuda_render_math::vec3f geometric_normal(const renderer::simple_raytracer::MeshHitData& mesh)
+{
+    using namespace cuda_render_math;
+    const auto local = mesh.geometric_normals[optixGetPrimitiveIndex()];
+    // 逆転置でローカルの表向きを運ぶ．背面から見ても，鏡映配置でも同じ規約で表示する．
+    const auto world = optixTransformNormalFromObjectToWorldSpace(cuda_interop::to_cuda(local));
+    return normalize_robust(cuda_interop::from_cuda(world));
+}
+} // namespace
+
 extern "C" __global__ void __closesthit__triangle()
 {
-    const float2 barycentric = optixGetTriangleBarycentrics();
-    optixSetPayload_0(__float_as_uint(1.0f - barycentric.x - barycentric.y));
-    optixSetPayload_1(__float_as_uint(barycentric.x));
-    optixSetPayload_2(__float_as_uint(barycentric.y));
+    using namespace renderer::simple_raytracer;
+    const auto& mesh = *reinterpret_cast<const MeshHitData*>(optixGetSbtDataPointer());
+    const auto color = params.visualization == Visualization::mesh_id
+        ? mesh_color(mesh.mesh_id)
+        : (geometric_normal(mesh) + cuda_render_math::vec3f(1.0f)) * 0.5f;
+    optixSetPayload_0(__float_as_uint(color.x));
+    optixSetPayload_1(__float_as_uint(color.y));
+    optixSetPayload_2(__float_as_uint(color.z));
 }

@@ -5,6 +5,7 @@
 #include <renderer/app_support/output_json.hpp>
 #include <renderer/config_io/json_fields.hpp>
 
+#include <array>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -15,6 +16,11 @@ namespace renderer::simple_raytracer
 
 namespace
 {
+
+constexpr std::array visualization_names{
+    std::pair{std::string_view{"mesh_id"}, Visualization::mesh_id},
+    std::pair{std::string_view{"geometric_normal"}, Visualization::geometric_normal}
+};
 
 constexpr auto renderer_fields = [](auto& fields, auto& value)
 {
@@ -27,6 +33,7 @@ constexpr auto renderer_fields = [](auto& fields, auto& value)
     }
     fields.field("width",   value.extent.width);
     fields.field("height",  value.extent.height);
+    fields.field("visualization", value.visualization, config_io::JsonEnumCodec{visualization_names});
 };
 
 constexpr auto config_fields = [](auto& fields, auto& value)
@@ -34,6 +41,7 @@ constexpr auto config_fields = [](auto& fields, auto& value)
     app_support::bind_schema_version(fields);
     fields.field("device", value.device);
     fields.field("renderer", value.renderer);
+    fields.field("scene", value.scene);
     fields.field("camera", value.camera, app_support::CameraSettingsCodec{});
     fields.field("output", value.output, app_support::OutputSettingsCodec{});
 };
@@ -90,6 +98,8 @@ RenderConfig load_render_config(const std::filesystem::path& path)
     auto config = app_support::load_config_file<RenderConfig>(config_path);
     config.output.path = app_support::resolve_config_path(
         config_path.parent_path(), config.output.path);
+    if (auto& model = config.scene.model_path; model)
+        model = app_support::resolve_config_path(config_path.parent_path(), *model);
     return config;
 }
 
@@ -100,6 +110,9 @@ void save_render_config(const std::filesystem::path& path, const RenderConfig& c
     nlohmann::json document(config);
     document["output"]["path"] = config_io::path_to_utf8(
         app_support::relative_config_path(config_path.parent_path(), config.output.path));
+    if (const auto& model = config.scene.model_path; model)
+        document["scene"]["model_path"] = config_io::path_to_utf8(
+            app_support::relative_config_path(config_path.parent_path(), *model));
     config_io::save_json_document(config_path, document);
 }
 

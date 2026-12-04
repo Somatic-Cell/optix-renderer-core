@@ -7,6 +7,7 @@
 #include <renderer/task_execution/maintenance_status.hpp>
 #include <renderer/task_execution/task_context.hpp>
 
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -14,6 +15,7 @@
 #include <stdexcept>
 #include <stop_token>
 #include <string>
+#include <vector>
 
 namespace renderer::render_viewer
 {
@@ -23,6 +25,9 @@ struct SourceInfo
     std::shared_ptr<const void> context_lifetime;
     ImageExtent extent;
     std::optional<camera::Settings> camera;
+    // 表示方式を選べるレンダラが項目名と初期選択を返す．空なら選択欄は表示しない
+    std::vector<std::string> visualization_names{};
+    std::size_t visualization_index = 0;
 };
 
 // このクラスはビューワのワーカースレッドが生成，操作，破棄する．
@@ -39,6 +44,12 @@ public:
     virtual void set_camera(const camera::Settings&)
     {
         throw std::logic_error("This frame source does not support camera updates");
+    }
+
+    // ワーカーが info() の選択肢に対応する番号を渡す
+    virtual void set_visualization(std::size_t)
+    {
+        throw std::logic_error("This frame source does not support visualization changes");
     }
 
     // 1 回の描画を投入したら true, 空きがなく再試行が必要なら false

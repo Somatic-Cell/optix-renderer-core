@@ -1,0 +1,29 @@
+{
+  "asset": {"version": "2.0"},
+  "scene": 0,
+  "scenes": [
+    {"nodes": [0, 1, 2]}
+  ],
+  "nodes": [
+    {"name": "Left block", "mesh": 0, "translation": [-1.25, 0, 0]},
+    {"name": "Cube", "mesh": 1},
+    {"name": "Mirrored block", "mesh": 0, "matrix": [0, -0.7, 0, 0, -1.15, 0, 0, 0, 0, 0, 0.9, 0, 1.25, 0, 0, 1]}
+  ],
+  "meshes": [
+    {"name": "Sloped block", "primitives": [{"attributes": {"POSITION": 1}, "indices": 0}]},
+    {"name": "Cube", "primitives": [{"attributes": {"POSITION": 2}, "indices": 0}]}
+  ],
+  "buffers": [
+    {"byteLength": 264, "uri": "data:application/octet-stream;base64,AAACAAEAAAADAAIABAAFAAYABAAGAAcAAAABAAUAAAAFAAQAAQACAAYAAQAGAAUAAgADAAcAAgAHAAYAAwAAAAQAAwAEAAcAXI/CvmZm5r7sUbi+XI/CPmZm5r7sUbi+XI/CPmZm5j7sUbi+XI/CvmZm5j7sUbi+XI/CvmZm5r6amRk+XI/CPmZm5r4Urgc/XI/CPmZm5j4Urgc/XI/CvmZm5j6amRk+XI/CvlyPwr5cj8K+XI/CPlyPwr5cj8K+XI/CPlyPwj5cj8K+XI/CvlyPwj5cj8K+XI/CvlyPwr5cj8I+XI/CPlyPwr5cj8I+XI/CPlyPwj5cj8I+XI/CvlyPwj5cj8I+"}
+  ],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 72, "target": 34963},
+    {"buffer": 0, "byteOffset": 72, "byteLength": 96, "target": 34962},
+    {"buffer": 0, "byteOffset": 168, "byteLength": 96, "target": 34962}
+  ],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 1, "componentType": 5126, "count": 8, "type": "VEC3", "min": [-0.38, -0.45, -0.36], "max": [0.38, 0.45, 0.53]},
+    {"bufferView": 2, "componentType": 5126, "count": 8, "type": "VEC3", "min": [-0.38, -0.38, -0.38], "max": [0.38, 0.38, 0.38]}
+  ]
+}

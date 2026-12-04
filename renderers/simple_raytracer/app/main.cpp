@@ -44,6 +44,8 @@ int render_image(
     rt::SessionOptions options;
     options.extent = config.renderer.extent;
     options.camera = config.camera;
+    options.model_path = config.scene.model_path;
+    options.visualization = config.renderer.visualization;
     options.frame_slots = 1;
     options.optix_validation = config.device.optix_validation;
     rt::RenderSession session(device, scene_module, options);

@@ -74,6 +74,9 @@ public:
     [[nodiscard]] bool update();
 
     void request_render();
+    // 最初のフレームを受け取った後，SourceInfo の選択肢から表示方式を選ぶ．
+    void set_visualization(std::size_t index);
+    
     void set_display_settings(const image_processing::OutputTransformSettings& settings);
     [[nodiscard]] image_processing::OutputTransformSettings display_settings() const;
 

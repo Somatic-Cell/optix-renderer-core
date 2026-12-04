@@ -12,6 +12,9 @@ add_subdirectory(app_support/gpu)
 add_subdirectory(task_execution)
 add_subdirectory(render_execution)
 
+add_subdirectory(scene)
+add_subdirectory(optix_scene)
+
 if(RENDERER_BUILD_VIEWER)
     add_subdirectory(viewer_ui)
     add_subdirectory(cuda_gl_display)

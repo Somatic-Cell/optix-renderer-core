@@ -15,6 +15,29 @@
 namespace renderer::simple_raytracer
 {
 
+namespace detail
+{
+class SimpleRaytracerFrameSource final : public render_viewer::SessionFrameSource<RenderSession>
+{
+public:
+    using SessionFrameSource::SessionFrameSource;
+
+    [[nodiscard]] render_viewer::SourceInfo info() const override
+    {
+        auto result = SessionFrameSource::info();
+        result.visualization_names = {"Mesh ID", "Geometric normal"};
+        result.visualization_index = static_cast<std::size_t>(session_.visualization());
+        return result;
+    }
+
+    void set_visualization(std::size_t index) override
+    {
+        // ビューアは info() で公開した項目の番号を渡す．
+        session_.set_visualization(static_cast<Visualization>(index));
+    }
+};
+} // namespace detail
+
 [[nodiscard]] inline render_viewer::Application make_viewer_application(
     const RenderConfig& config,
     const std::filesystem::path& module_directory)
@@ -27,6 +50,8 @@ namespace renderer::simple_raytracer
     SessionOptions options;
     options.extent = config.renderer.extent;
     options.camera = config.camera;
+    options.model_path = config.scene.model_path;
+    options.visualization = config.renderer.visualization;
     options.frame_slots = 2;
     options.optix_validation = config.device.optix_validation;
 
@@ -44,7 +69,7 @@ namespace renderer::simple_raytracer
         }
         auto launch_options = options;
         launch_options.optix_validation = options.optix_validation || environment.validation;
-        return std::make_unique<render_viewer::SessionFrameSource<RenderSession>>(
+        return std::make_unique<detail::SimpleRaytracerFrameSource>(
             environment.device, module_path(environment.module_directory), launch_options,
             [&task](std::string message)
             {

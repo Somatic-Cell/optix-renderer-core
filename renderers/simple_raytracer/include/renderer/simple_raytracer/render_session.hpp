@@ -1,6 +1,7 @@
 #pragma once 
 
 #include <renderer/camera/settings.hpp>
+#include <renderer/simple_raytracer/visualization.hpp>
 #include <renderer/gpu/submitted_image.hpp>
 #include <renderer/image_types/image_layout.hpp>
 #include <renderer/task_execution/maintenance_status.hpp>
@@ -27,12 +28,16 @@ struct SessionOptions
     std::uint32_t       frame_slots = 2;
     bool                optix_validation = false;
     bool                diagnose_unwritten_pixels = false;
+    // 未指定では，カメラのサンプルと同じ三角形を描画する
+    std::optional<std::filesystem::path> model_path;
+    Visualization visualization = Visualization::mesh_id;
 };
 
 struct SessionStatistics
 {
     std::uint64_t pipeline_builds   = 0;
     std::uint64_t gas_builds        = 0;
+    std::uint64_t ias_builds        = 0;
     std::uint64_t geometry_uploads  = 0;
     std::uint64_t sbt_uploads       = 0;
     std::uint64_t parameter_uploads = 0;
@@ -64,6 +69,10 @@ public:
     void set_camera(const camera::Settings& camera);
     [[nodiscard]] camera::Settings camera_settings() const;
 
+
+    // 次に投入するフレームから表示方式を変更する．
+    void set_visualization(Visualization mode);
+    [[nodiscard]] Visualization visualization() const noexcept;
 
     // true: 1 下位の描画処理を投入した
     // false: 空きスロットがなく未投入

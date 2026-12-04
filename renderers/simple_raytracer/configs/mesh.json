@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 800,
+    "height": 600,
+    "visualization": "mesh_id"
+  },
+  "scene": {
+    "model_path": "models/instances.gltf"
+  },
+  "camera": {
+    "pose": {
+      "position": [0.0, 1.7, 4.2],
+      "target": [0.0, 0.0, 0.0],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 40.0
+    }
+  },
+  "output": {
+    "path": "../../../output/simple_raytracer_mesh.png"
+  }
+}

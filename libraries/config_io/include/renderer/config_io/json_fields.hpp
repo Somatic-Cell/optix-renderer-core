@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -203,6 +204,15 @@ public:
     {
         read_field(name, value, codec, false);
     }
+
+    // キーがあれば値を読み，省略時は元の値を保つ．
+    template<class T, class Codec = JsonValueCodec>
+    void optional_field(std::string_view name, std::optional<T>& value, Codec codec = {})
+    {
+        T candidate{};
+        if (read_field(name, candidate, codec, false))
+            value = std::move(candidate);
+    }
     
     // 必須のフィールドを読み込む
     template<class T, class Codec = JsonValueCodec>
@@ -225,7 +235,7 @@ public:
 
 private:
     template<class T, class Codec>
-    void read_field(std::string_view name, T& value, Codec codec, bool required)
+    bool read_field(std::string_view name, T& value, Codec codec, bool required)
     {
         const std::string key(name);
         if (!declared_.insert(key).second)
@@ -244,7 +254,7 @@ private:
             {
                 throw std::invalid_argument(key + ": is required");
             }
-            return;
+            return false;
         }
 
         // 見つけたフィールドに正しい型が入っているか確認し，value に格納
@@ -260,6 +270,7 @@ private:
         {
             throw std::invalid_argument(key + ": " + error.what());
         }
+        return true;
     }
 
     const nlohmann::json& document_;
@@ -270,6 +281,13 @@ private:
 class JsonObjectWriter
 {
 public:
+    // 値が設定されているキーだけを書き出す
+    template<class T, class Codec = JsonValueCodec>
+    void optional_field(std::string_view name, const std::optional<T>& value, Codec codec = {})
+    {
+        if (value) field(name, *value, codec);
+    }
+
     // 任意の field を
     template<class T, class Codec = JsonValueCodec>
     void field(std::string_view name, const T& value, Codec codec = {})

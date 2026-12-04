@@ -34,7 +34,7 @@ concept ViewerSession = render_execution::RenderSessionFor<S, gpu::SubmittedRGB3
 ));
 
 template<ViewerSession S>
-class SessionFrameSource final : public FrameSource
+class SessionFrameSource : public FrameSource
 {
 public:
     // セッションを最終的な所有先に直接構築し，移動不能なレンダラも扱えるようにする
@@ -90,7 +90,7 @@ public:
     }
     [[nodiscard]] task_execution::MaintenanceStatus collect() override { return session_.collect(); }
 
-private:
+protected:
     S session_;
 };
 

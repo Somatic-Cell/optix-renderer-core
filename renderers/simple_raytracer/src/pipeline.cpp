@@ -11,7 +11,7 @@ OptixPipelineCompileOptions compile_options()
 {
     OptixPipelineCompileOptions options{};
     options.usesMotionBlur = false;
-    options.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_GAS;
+    options.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_LEVEL_INSTANCING;
     options.numPayloadValues = 3;
     options.numAttributeValues = 2;
     options.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
@@ -67,7 +67,8 @@ Pipeline::Pipeline(
     std::span<const char> module_code,
     const OptixPipelineCompileOptions& options
 ) : module_(context, module_code, module_options(), options),
-    pipeline_(context, program_descriptions(module_.handle()), options, link_options())
+    pipeline_(context, program_descriptions(module_.handle()), options, link_options(),
+        {.max_traversable_graph_depth = 2})
 {}
 
 } // namespace renderer::simple_raytracer::detail

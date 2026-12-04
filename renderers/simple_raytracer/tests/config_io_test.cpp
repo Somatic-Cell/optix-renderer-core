@@ -310,6 +310,42 @@ int main(int argc, char** argv)
             rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "type");
         });
 
+        test("表示方式の既定値と JSON の往復", []
+        {
+            using renderer::simple_raytracer::Visualization;
+            auto document = defaults();
+            auto& mode = document["renderer"]["visualization"];
+            require(mode == "mesh_id", "Mesh ID が既定の表示方式になっていません");
+            mode = "geometric_normal";
+            const auto config = document.get<RenderConfig>();
+            require(config.renderer.visualization == Visualization::geometric_normal && Json(config) == document,
+                "幾何法線の指定を読み書きできません");
+            mode = "unknown";
+            rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "visualization");
+            document["renderer"].erase("visualization");
+            require(document.get<RenderConfig>().renderer.visualization == Visualization::mesh_id,
+                "表示方式を省略した設定で Mesh ID が選択されません");
+        });
+
+        test("シーンを省略したときは外部モデルを使用しない", []
+        {
+            RenderConfig config;
+            config.scene.model_path = "previous.obj";
+            Json{{"schema_version", 1}}.get_to(config);
+            require(!config.scene.model_path, "以前のモデル指定が残っています");
+            require(!Json(config).at("scene").contains("model_path"), "未指定のモデルが書き出されています");
+        });
+
+        test("無効なモデルパスを拒否する", []
+        {
+            for (const Json& path : {Json(""), Json(nullptr), Json(42), Json(std::string("a\0b", 3))})
+            {
+                auto document = defaults();
+                document["scene"]["model_path"] = path;
+                rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "model_path");
+            }
+        });
+
         test("file save as preserves both cameras and relative output targets", [&]
         {
             const auto root = std::filesystem::absolute(argv[1]).lexically_normal();
@@ -322,15 +358,20 @@ int main(int argc, char** argv)
                 const auto destination = root / "saved" / "nested" / (model + ".json");
                 auto document = configured_document(orthographic);
                 document["output"]["path"] = "../images/" + model + ".png";
+                document["scene"]["model_path"] = "../assets/見本 cube.obj";
                 io::save_json_document(source, document);
                 const auto original = renderer::simple_raytracer::load_render_config(source);
                 require(original.output.path == root / "images" / (model + ".png"),
                     "relative output was not resolved against the source config");
+                require(original.scene.model_path == root / "assets" / u8"見本 cube.obj",
+                    "モデルパスが元の設定ファイルから解決されていません");
                 renderer::simple_raytracer::save_render_config(destination, original);
                 const auto saved = io::load_json_document(destination);
                 require(saved["camera"] == document["camera"], "saving changed the camera");
                 require(saved["output"]["path"] == "../../images/" + model + ".png",
                     "save as did not rewrite the relative output path");
+                require(saved["scene"]["model_path"] == "../../assets/見本 cube.obj",
+                    "保存先を基準にモデルパスを書き換えていません");
                 const auto restored = renderer::simple_raytracer::load_render_config(destination);
                 require(Json(restored) == Json(original), "save as changed the effective configuration");
             }

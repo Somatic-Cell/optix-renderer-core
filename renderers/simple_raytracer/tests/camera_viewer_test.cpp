@@ -88,6 +88,7 @@ void run()
 {
     renderer::simple_raytracer::RenderConfig config;
     config.renderer.extent = {96, 64};
+    config.renderer.visualization = renderer::simple_raytracer::Visualization::geometric_normal;
     config.camera.projection = renderer::camera::Orthographic{2.0f};
     auto application = renderer::simple_raytracer::make_viewer_application(config, u8"" RENDERER_MODULE_DIRECTORY);
     rv::ViewerOptions options;
@@ -107,7 +108,10 @@ void run()
     require(source_camera && std::holds_alternative<renderer::camera::Orthographic>(source_camera->projection),
         "Viewer did not use the source's initial camera");
     const auto initial = displayed_center();
-    require(initial[0] > 100 && initial[3] == 255, "Initial camera missed the triangle");
+    // +Z を向く幾何法線の (0.5, 0.5, 1) を sRGB8 に変換した画素．
+    require(std::abs(static_cast<int>(initial[0]) - 188) <= 1
+        && std::abs(static_cast<int>(initial[1]) - 188) <= 1 && initial[2] == 255 && initial[3] == 255,
+        "Viewer did not start in geometric normal mode");
 
     // 次の update 前の変更は最新の 1 件に集約される．中間のカメラでは中心が三角形に当たる．
     auto moved = config.camera;
@@ -145,6 +149,13 @@ void run()
         require(viewer.statistics().received_images == 3 && viewer.statistics().display_updates == 3,
             "Invalid camera input scheduled rendering");
     }
+    viewer.set_visualization(0); // Mesh ID
+    wait_for_image(viewer, 4);
+    require(displayed_center() != initial, "Mesh ID display was not applied");
+    viewer.set_visualization(1); // Geometric normal
+    wait_for_image(viewer, 5);
+    require(displayed_center() == initial, "Geometric normal display was not restored");
+
     viewer.request_close();
     require(!viewer.update(), "Viewer ignored close request");
 }
