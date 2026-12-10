@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <optional>
@@ -14,9 +15,23 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace renderer::config_io
 {
+
+// 読み込み時にバージョンをたしかめる
+// 書き込み時には対応しているバージョンを出力する
+template<class Fields>
+void bind_schema_version(Fields& fields, std::uint32_t supported_version = 1)
+{
+    auto version = supported_version;
+    fields.required("schema_version", version);
+    if(version != supported_version)
+    {
+        throw std::invalid_argument("schema version: unsupported schema version; expected " + std::to_string(supported_version));
+    }
+}
 
 // Json の値と C++ の値の間の型変換を行う
 struct JsonValueCodec
