@@ -121,6 +121,59 @@ struct JsonValueCodec
     }
 };
 
+// 配列の各要素に同じ codec を適用し，エラーには要素番号を付ける
+template<class ElementCodec = JsonValueCodec>
+struct JsonArrayCodec
+{
+    ElementCodec element{};
+
+    template<class T>
+    void read(const nlohmann::json& document, std::vector<T>& value) const
+    {
+        if(!document.is_array())
+        {
+            throw std::invalid_argument("must be an array");
+        }
+        
+        std::vector<T> result;
+        result.reserve<T>(document.size());
+
+        for(const auto& item : document)
+        {
+            T candidate{};
+            try 
+            {
+                element.read(item, candidate); 
+            }
+            catch
+            {
+                throw std::invalid_argument("[" + std::to_string(result.size()) + "]:" + error.what());
+            }
+            result.push_back(std::move(candidate));
+        }
+
+        value = std::move(result);
+    }
+
+    template<class T>
+    [[nodiscard]] nlohmann::json write(const std::vector<T>& value) const
+    {
+        auto result = nlohmann::json::array();
+        for (const auto& item : value)
+        {
+            try
+            {
+                result.push_back(element.write(item));
+            }
+            catch (const std::invalid_argument& error)
+            {
+                throw std::invalid_argument("[" + std::to_string(result.size()) + "]:" + error.what());
+            }
+        }
+        return result;
+    }
+};
+
 // x, y, z を持つベクトル型を，3 要素の JSON 配列として読み書きする
 // 各成分の数値変換には JsonValueCodec を使う
 struct JsonVector3Codec
