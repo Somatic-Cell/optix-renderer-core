@@ -19,7 +19,7 @@ struct RectangleSettings
     bool enabled = true;                  // false でも矩形はシーン内の不透明な面として残る
 };
 
-// 発光は片面．半辺 u, v と同じ頂点順でインスタンスを配置する．
+// 発光は片面．半辺 u, v と同じ頂点順でインスタンスを配置する
 struct Rectangle
 {
     cuda_render_math::vec3f center;
@@ -67,7 +67,7 @@ struct Rectangle
         static_cast<float>(area)};
 }
 
-// 発光面から見た反時計回りの外周．0 から順に左下，右下，右上，左上．
+// 発光面から見た反時計回りの外周．0 から順に左下，右下，右上，左上
 [[nodiscard]] CUDA_RENDER_MATH_HD inline constexpr cuda_render_math::vec2f unit_corner(unsigned int index) noexcept
 {
     assert(index < 4);
@@ -80,7 +80,7 @@ struct Rectangle
     return light.point(unit_corner(index));
 }
 
-// 単位正方形の一様サンプルを矩形へ写す．面積測度での密度は 1 / area．
+// 単位正方形の一様サンプルを矩形へ写す．面積測度での密度は 1 / area
 [[nodiscard]] CUDA_RENDER_MATH_HD inline cuda_render_math::vec3f sample_position(
     const Rectangle& light, cuda_render_math::vec2f uv) noexcept
 {

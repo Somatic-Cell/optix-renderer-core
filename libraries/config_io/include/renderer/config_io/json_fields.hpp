@@ -145,7 +145,11 @@ struct JsonArrayCodec
             {
                 element.read(item, candidate); 
             }
-            catch
+            catch(const nlohmann::json::exception& error)
+            {
+                throw std::invalid_argument("[" + std::to_string(result.size()) + "]:" + error.what());
+            }
+            catch(const std::invalid_argument& error)
             {
                 throw std::invalid_argument("[" + std::to_string(result.size()) + "]:" + error.what());
             }
@@ -164,6 +168,10 @@ struct JsonArrayCodec
             try
             {
                 result.push_back(element.write(item));
+            }
+            catch (const nlohmann::json::exception& error)
+            {
+                throw std::invalid_argument("[" + std::to_string(result.size()) + "]:" + error.what());
             }
             catch (const std::invalid_argument& error)
             {

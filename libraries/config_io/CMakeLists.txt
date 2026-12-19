@@ -11,3 +11,8 @@ target_include_directories(renderer_config_io
 target_link_libraries(renderer_config_io
     PUBLIC nlohmann_json::nlohmann_json
 )
+
+if(BUILD_TESTING)
+    renderer_add_test(json_array_codec SOURCES tests/json_array_codec_test.cpp
+        LINK renderer::config_io LABELS cpu config)
+endif()

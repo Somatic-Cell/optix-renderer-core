@@ -34,6 +34,14 @@ function(renderer_require_mesh_io)
     endif()
 endfunction()
 
+function(renderer_require_scene_io)
+    if(NOT TARGET renderer::scene_io)
+        renderer_require_mesh_io()
+        add_subdirectory("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../libraries/scene_io"
+            "${renderer_BINARY_DIR}/libraries/scene_io")
+    endif()
+endfunction()
+
 # -----------------------
 # OptiX SDK
 # -----------------------
