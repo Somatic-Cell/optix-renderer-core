@@ -40,6 +40,7 @@ struct SceneSettings
     std::vector<ModelSource>    models;
     std::vector<ModelInstance>  instances;
     std::vector<NamedMaterial>  materials;
+    bool allow_unimported_lights = false;
 };
 
 void from_json(

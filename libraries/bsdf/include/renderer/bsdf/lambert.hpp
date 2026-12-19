@@ -22,11 +22,27 @@ struct Lambert
     cuda_render_math::vec3f reflectance;
 
     // eval は余弦を掛ける前の BRDF を返す．
-    [[nodiscard]] CUDA_RENDER_MATH_HD cuda_render_math::vec3f eval(
-        cuda_render_math::vec3f wo, cuda_render_math::vec3f wi, TransportMode) const noexcept
+    [[nodiscard]] CUDA_RENDER_MATH_HD 
+    cuda_render_math::vec3f eval(
+        cuda_render_math::vec3f wo, 
+        cuda_render_math::vec3f wi, 
+        TransportMode           mode
+    ) const noexcept
     {
-        return same_hemisphere(wo.z, wi.z) ? reflectance * std::numbers::inv_pi_v<float>
-                                           : cuda_render_math::vec3f{};
+        return eval_cosines(wo.z, wi.z, mode);
+    }
+
+    // Lambert は局所座標の z 成分だけで評価できる
+    [[nodiscard]] CUDA_RENDER_MATH_HD
+    cuda_render_math::vec3f eval_cosines(
+        float cos_o,
+        float cos_i,
+        TransportMode
+    ) const noexcept
+    {
+        return same_hemisphere(cos_o, cos_i)
+            ? reflectance * std::numbers::inv_pi_v<float>
+            : cuda_render_math::vec3f{};
     }
 
     [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(

@@ -3,7 +3,6 @@
 #include <renderer/bsdf/lambert.hpp>
 #include <renderer/interaction/surface_interaction.hpp>
 #include <cuda_render_math/cuda_vector_interop.hpp>
-#include <cuda_render_math/orthonormal_basis.hpp>
 #include <cuda_sampling/random/pcg32.hpp>
 #include <optix.h>
 
@@ -100,57 +99,136 @@ __device__ vec3f light_position(
 }
 
 __device__ vec3f direct_lighting_at(
-    const interaction::SurfaceInteraction& surface, 
+    const interaction::SurfaceInteraction& surface,
     vec3f wo,
-    TriangleId source, 
-    float normal_offset, 
+    TriangleId source,
+    float normal_offset,
     std::uint64_t pixel_index
 )
 {
     if (params.lights.count == 0) return {};
-    const auto material_id = params.surfaces.instances[source.instance].material_index;
-    const bsdf::Lambert material{params.surfaces.materials[material_id].reflectance};
-    const auto frame = basis_from_unit_normal(surface.shading_normal);
-    const auto wo_local = to_local(frame, wo);
+
+    const auto material_id =
+        params.surfaces.instances[source.instance].material_index;
+
+    const bsdf::Lambert material{
+        params.surfaces.materials[material_id].reflectance};
+
+    const float cos_o = dot(surface.shading_normal, wo);
+
+    // 反射しない表面では光源サンプリング自体が不要
+    if (cos_o == 0.0f ||
+        (material.reflectance.x == 0.0f &&
+         material.reflectance.y == 0.0f &&
+         material.reflectance.z == 0.0f))
+    {
+        return {};
+    }
+
     const auto side = dot(surface.geometric_normal, wo) >= 0.0f
         ? surface.geometric_normal : -surface.geometric_normal;
-    const auto origin = optix_scene::device::shadow_origin(surface.position, side, normal_offset);
+
+    const auto origin = params.direct.shadows
+        ? optix_scene::device::shadow_origin(
+            surface.position, side, normal_offset)
+        : surface.position;
+
     cuda_sampling::pcg32 rng(params.direct.seed, pixel_index);
     vec3f sum{};
-    const float sample_scale = static_cast<float>(params.lights.count)
+
+    const float sample_scale =
+        static_cast<float>(params.lights.count)
         / static_cast<float>(params.direct.light_samples);
+
     for (unsigned int s = 0; s < params.direct.light_samples; ++s)
     {
-        const auto light_id = emitter::uniform_index(rng, params.lights.count);
+        const auto light_id =
+            emitter::uniform_index(rng, params.lights.count);
+
         const auto& light = params.lights.lights[light_id];
-        const auto column = emitter::uniform_index(rng, light.triangle_count);
-        const auto primitive = emitter::sample_alias(light.triangles, column, rng.next_uint32());
-        const auto& instance = params.surfaces.instances[light.instance_index];
-        const auto& mesh = params.surfaces.meshes[instance.mesh_index];
-        const auto target = light_position(instance, mesh, primitive, {rng.next_1d(), rng.next_1d()});
-        const auto ng = normalize_robust(transform_normal_from_inverse(
-            instance.world_to_object, mesh.geometric_normals[primitive]));
+
+        const auto column =
+            emitter::uniform_index(rng, light.triangle_count);
+
+        const auto primitive = emitter::sample_alias(
+            light.triangles, column, rng.next_uint32());
+
+        const auto& instance =
+            params.surfaces.instances[light.instance_index];
+
+        const auto& mesh =
+            params.surfaces.meshes[instance.mesh_index];
+
+        const auto target = light_position(
+            instance, mesh, primitive,
+            {rng.next_1d(), rng.next_1d()});
+
         const auto delta = target - surface.position;
         const float r2 = dot(delta, delta);
+
         if (!(r2 > 0.0f)) continue;
+
         const auto wi = delta * rsqrtf(r2);
+
         if (dot(side, wi) <= 0.0f) continue;
-        const auto wi_local = to_local(frame, wi);
-        const auto f = material.eval(wo_local, wi_local, bsdf::TransportMode::radiance);
-        const auto le = params.surfaces.materials[instance.material_index].emission.eval(ng, -wi);
+
+        // Lambert の評価には局所座標の z 成分だけが必要
+        const float cos_i = dot(surface.shading_normal, wi);
+
+        const auto f = material.eval_cosines(
+            cos_o, cos_i, bsdf::TransportMode::radiance);
+
+        if (f.x == 0.0f && f.y == 0.0f && f.z == 0.0f)
+            continue;
+
+        // 有効な BRDF が得られた場合のみ光源法線を計算する
+        const auto n = transform_normal_from_inverse(
+            instance.world_to_object,
+            mesh.geometric_normals[primitive]);
+
+        const float n2 = dot(n, n);
+
+        // 通常は高速な正規化，極端な変換では頑健な正規化
+        const auto ng = (n2 >= FLT_MIN && n2 <= FLT_MAX)
+            ? n * rsqrtf(n2)
+            : normalize_robust(n);
+
+        const float cos_light = dot(ng, -wi);
+
+        const auto le =
+            params.surfaces.materials[instance.material_index]
+                .emission.eval(cos_light);
+
         const auto product = cwise_mul(f, le);
-        if (product.x == 0.0f && product.y == 0.0f && product.z == 0.0f) continue;
+
+        if (product.x == 0.0f &&
+            product.y == 0.0f &&
+            product.z == 0.0f)
+        {
+            continue;
+        }
+
         if (params.direct.shadows)
         {
-            const auto start = dot(target - origin, side) > 0.0f ? origin : surface.position;
-            if (!visible(start, target, source, {light.instance_index, primitive})) continue;
+            const auto start = dot(target - origin, side) > 0.0f
+                ? origin : surface.position;
+
+            if (!visible(start, target, source,
+                {light.instance_index, primitive}))
+            {
+                continue;
+            }
         }
-        // 光源の一様選択 PMF と，整数化済み三角形分布の面積 PDF の両方を含める．
-        const float geometry = fabsf(wi_local.z) * fabsf(dot(ng, -wi));
-        // r2 * PDF の中間積と，サンプル総和だけによる overflow を避ける順序で評価する．
-        const float weight = (geometry / optix_scene::pdf_area(light, primitive)) / r2;
+
+        const float geometry =
+            fabsf(cos_i) * fabsf(cos_light);
+
+        const float weight =
+            (geometry / optix_scene::pdf_area(light, primitive)) / r2;
+
         sum += product * (weight * sample_scale);
     }
+
     return sum;
 }
 

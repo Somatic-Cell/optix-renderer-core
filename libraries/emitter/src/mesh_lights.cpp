@@ -62,16 +62,21 @@ std::vector<float> make_area_pdfs(
 )
 {
     const auto count = static_cast<std::uint32_t>(entries.size());
-    std::vector<double> probabilities(count);
 
-    // 各列を選ぶ確率と，整数の判定閾値から実際の PMF を復元する
+    constexpr std::uint64_t coin_count = std::uint64_t{1} << 32;
+
+    std::vector<std::uint64_t> outcomes(count, 0);
+
+    // 各三角形が選択される整数区間の大きさを集計する
     for (std::uint32_t i = 0; i < count; ++i)
     {
         const auto& e = entries[i];
-        const double q = e.alternate == i ? 1.0 : e.cutoff / 4294967296.0;
-        probabilities[i] += q / count;
-        probabilities[e.alternate] += (1.0 - q) / count;
+
+        outcomes[i] += e.cutoff;
+        outcomes[e.alternate] += coin_count - e.cutoff;
     }
+
+    const double inv_total = 1.0 / (static_cast<double>(count) * coin_count);
 
     std::vector<float> result(count);
     for (std::uint32_t i = 0; i < count; ++i)
@@ -81,7 +86,7 @@ std::vector<float> make_area_pdfs(
             continue;
         }
 
-        const double density = probabilities[i] / areas[i];
+        const double density = (static_cast<double>(outcomes[i]) * inv_total) / areas[i];
 
         // subnormal の逆数や GPU の flush-to-zero に依存しない範囲を準備時に確認する
         if (

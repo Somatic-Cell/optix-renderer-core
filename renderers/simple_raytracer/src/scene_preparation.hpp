@@ -22,7 +22,7 @@ struct ScenePreparation
 inline std::optional<std::string> direct_lighting_unavailable_reason(const scene::Scene& source)
 {
     using namespace cuda_render_math;
-    if (source.unimported_light_count != 0)
+    if (source.unimported_light_count != 0 && !source.allow_unimported_lights)
         return "Direct lighting cannot use " + std::to_string(source.unimported_light_count)
             + " analytic light(s) that the model importer does not support";
 

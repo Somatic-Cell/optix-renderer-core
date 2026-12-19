@@ -177,6 +177,7 @@ constexpr auto scene_fields = [](auto& fields, auto& value)
     fields.field("models", value.models, config_io::JsonArrayCodec<ModelCodec>{});
     fields.field("instances", value.instances, config_io::JsonArrayCodec<InstanceCodec>{});
     fields.field("materials", value.materials, config_io::JsonArrayCodec<MaterialCodec>{});
+    fields.field("allow_unimported_lights", value.allow_unimported_lights);
 };
 } // namespace
 
@@ -253,10 +254,19 @@ void from_json(const nlohmann::json& document, SceneSettings& value)
 void to_json(nlohmann::json& document, const SceneSettings& value)
 {
     validate_scene_settings(value);
-    if (value.models.empty() && value.instances.empty() && value.materials.empty())
+    if (
+        value.models.empty() &&
+        value.instances.empty() &&
+        value.materials.empty() &&
+        !value.allow_unimported_lights
+    )
+    {
         document = nlohmann::json::object();
+    }
     else
+    {
         document = config_io::write_json_fields(value, scene_fields);
+    }
 }
 
 void resolve_model_paths(SceneSettings& value, const std::filesystem::path& directory)

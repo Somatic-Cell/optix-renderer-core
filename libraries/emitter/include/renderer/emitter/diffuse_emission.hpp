@@ -10,13 +10,22 @@ struct DiffuseEmission
     cuda_render_math::vec3f radiance{};
     bool two_sided = false;
 
-    [[nodiscard]] CUDA_RENDER_MATH_HD cuda_render_math::vec3f eval(
+    [[nodiscard]] CUDA_RENDER_MATH_HD
+    cuda_render_math::vec3f eval(
         cuda_render_math::vec3f geometric_normal,
         cuda_render_math::vec3f direction_from_light
     ) const noexcept
     {
-        return two_sided || cuda_render_math::dot(geometric_normal, direction_from_light) > 0.0f
-            ? radiance : cuda_render_math::vec3f{};
+        return eval(cuda_render_math::dot(
+            geometric_normal, direction_from_light));
+    }
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD
+    cuda_render_math::vec3f eval(float cos_theta) const noexcept
+    {
+        return two_sided || cos_theta > 0.0f
+            ? radiance
+            : cuda_render_math::vec3f{};
     }
 };
 } // namespace renderer::emitter

@@ -263,22 +263,39 @@ void test_uniform_index_rejection()
     {
         std::vector<std::uint32_t> values;
         std::size_t next{};
-        std::uint32_t next_uint32() { return values.at(next++); }
+
+        std::uint32_t next_uint32()
+        {
+            return values.at(next++);
+        }
     };
-    Scripted three{{0, 1, 2}};
-    require(emitter::uniform_index(three, 3) == 1 && three.next == 2,
-        "Modulo bias requires rejecting the first outcome for three columns");
+
+    Scripted three{{0, 1, max_coin}};
+    require(emitter::uniform_index(three, 3) == 0 && three.next == 2,
+        "Reject a product whose low word is below the threshold");
     require(emitter::uniform_index(three, 3) == 2 && three.next == 3,
-        "Accepted outcome advances the generator once");
-    Scripted ten{{0, 5, 6, 15}};
-    require(emitter::uniform_index(ten, 10) == 6 && ten.next == 3,
-        "Rejection interval for ten columns contains six outcomes");
-    require(emitter::uniform_index(ten, 10) == 5, "Accepted integers map to every column");
+        "Accepted product uses the high word as column index");
+
+    Scripted ten{{0, 0x80000000u, 0x80000001u, max_coin}};
+    require(emitter::uniform_index(ten, 10) == 5 && ten.next == 3,
+        "Low word zero is rejected even for nonzero random words");
+    require(emitter::uniform_index(ten, 10) == 9 && ten.next == 4,
+        "Largest random word maps to the last column");
+
     Scripted largest{{0, max_coin}};
-    require(emitter::uniform_index(largest, max_coin) == 0 && largest.next == 2,
+    require(emitter::uniform_index(largest, max_coin) == max_coin - 1
+        && largest.next == 2,
         "Largest supported count must not overflow rejection arithmetic");
+
     Scripted one{{max_coin}};
-    require(emitter::uniform_index(one, 1) == 0 && one.next == 1, "One column never rejects");
+    require(emitter::uniform_index(one, 1) == 0 && one.next == 1,
+        "One column never rejects");
+
+    Scripted power_of_two{{0, 0x40000000u, 0x80000000u, max_coin}};
+    for (std::uint32_t i = 0; i < 4; ++i)
+        require(emitter::uniform_index(power_of_two, 4) == i
+            && power_of_two.next == i + 1,
+            "Power-of-two counts use every random word");
 }
 
 void test_emission_sidedness()

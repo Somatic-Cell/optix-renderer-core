@@ -4,10 +4,11 @@
     "type": "simple_raytracer",
     "width": 1920,
     "height": 1080,
-    "visualization": "mesh_id"
+    "visualization": "direct_lighting"  
   },
   "scene": {
-    "model_path": "../../../assets/main_sponza/NewSponza_Main_glTF_003.gltf"
+    "model_path": "../../../assets/main_sponza/NewSponza_Main_glTF_003.gltf",
+    "allow_unimported_lights": true
   },
   "camera": {
     "pose": {

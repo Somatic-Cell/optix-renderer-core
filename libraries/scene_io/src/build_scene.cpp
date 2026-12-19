@@ -91,6 +91,7 @@ scene::Scene build_scene(const SceneSettings& settings)
     }
 
     scene::Scene result;
+    result.allow_unimported_lights = settings.allow_unimported_lights;
     result.materials.clear();
     std::map<std::string, std::uint32_t, std::less<>> material_ids;
 
