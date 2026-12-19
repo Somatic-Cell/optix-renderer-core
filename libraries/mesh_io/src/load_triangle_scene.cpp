@@ -114,21 +114,6 @@ scene::TriangleMesh read_mesh(const aiMesh& source)
         }
     }
 
-    for(unsigned int i = 0; i < source.mNumVertices; ++i)
-    {
-        const auto& p = source.mVertices[i];
-        const auto& position = mesh.positions.emplace_back(
-            static_cast<float>(p.x),
-            static_cast<float>(p.y),
-            static_cast<float>(p.z)
-        );
-
-        if(!cuda_render_math::is_all_finite(position))
-        {
-            throw std::runtime_error("Mesh contains a non-finite position");
-        }
-    }
-
     // 三角形の登録
     mesh.triangles.reserve(source.mNumFaces);
     for(unsigned int i = 0; i < source.mNumFaces; ++i)
@@ -138,7 +123,6 @@ scene::TriangleMesh read_mesh(const aiMesh& source)
         {
             throw std::runtime_error("Expected a triangulated face");
         }
-        mesh.triangles.reserve(source.mNumFaces);
 
         for(unsigned int j =0; j < 3; ++j)
         {
