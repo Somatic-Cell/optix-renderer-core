@@ -472,6 +472,12 @@ struct Viewer::Impl
                     ImGui::EndCombo();
                 }
             }
+            
+            if (!source_info_.visualization_note.empty())
+            {
+                ImGui::TextWrapped("%s", source_info_.visualization_note.c_str());
+            }
+
             float exposure = display_settings_.exposure_ev.value();
             ImGui::TextUnformatted("Exposure (EV)");
             ImGui::SetNextItemWidth(-FLT_MIN);
@@ -479,7 +485,7 @@ struct Viewer::Impl
                 image_processing::minimum_exposure_ev, image_processing::maximum_exposure_ev,
                 "%.3f", ImGuiSliderFlags_AlwaysClamp);
             
-                if (ImGui::Button("Reset exposure"))
+            if (ImGui::Button("Reset exposure"))
             {
                 exposure = application_.display.exposure_ev.value();
                 changed = true;

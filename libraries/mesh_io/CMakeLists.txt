@@ -11,6 +11,7 @@ block()
     set(ASSIMP_BUILD_OBJ_IMPORTER ON)
     set(ASSIMP_BUILD_PLY_IMPORTER ON)
     set(ASSIMP_BUILD_GLTF_IMPORTER ON)
+    set(ASSIMP_BUILD_FBX_IMPORTER ON)
     add_subdirectory("${renderer_SOURCE_DIR}/ext/assimp"
         "${renderer_BINARY_DIR}/assimp-build" EXCLUDE_FROM_ALL)
 endblock()

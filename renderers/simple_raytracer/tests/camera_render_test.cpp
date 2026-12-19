@@ -1,4 +1,5 @@
 #include <renderer/simple_raytracer/render_session.hpp>
+#include <renderer/simple_raytracer/config.hpp>
 
 #include <cuda_driver_wrapper/device.hpp>
 #include <cuda_driver_wrapper/device_memory.hpp>
@@ -132,7 +133,8 @@ void check_case(CUdevice device, const Case& test)
     options.camera = settings_for(test);
     options.optix_validation = true;
     renderer::simple_raytracer::RenderSession session(device,
-        renderer::simple_raytracer::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
+        renderer::simple_raytracer::module_path(u8"" RENDERER_MODULE_DIRECTORY),
+        renderer::simple_raytracer::build_render_scene({}), options);
     require(session.try_advance(), std::string(test.name) + ": initial render was rejected");
     const auto frame = session.take_latest_image();
     require(frame.has_value(), std::string(test.name) + ": no image was published");
@@ -150,7 +152,8 @@ void check_camera_updates(CUdevice device)
     options.visualization = renderer::simple_raytracer::Visualization::geometric_normal;
     options.camera = settings_for(first);
     options.optix_validation = true;
-    rt::RenderSession session(device, rt::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
+    rt::RenderSession session(device, rt::module_path(u8"" RENDERER_MODULE_DIRECTORY),
+        rt::build_render_scene({}), options);
     require(session.statistics().parameter_uploads == 0, "Parameters uploaded before acquiring a frame slot");
 
     // 最初の描画の完了を待たず，別のカメラで次のスロットへ投入する．

@@ -2,6 +2,8 @@
 
 #include <renderer/camera/settings.hpp>
 #include <renderer/simple_raytracer/visualization.hpp>
+#include <renderer/simple_raytracer/direct_lighting_settings.hpp>
+#include <renderer/scene/scene.hpp>
 #include <renderer/gpu/submitted_image.hpp>
 #include <renderer/image_types/image_layout.hpp>
 #include <renderer/task_execution/maintenance_status.hpp>
@@ -28,9 +30,8 @@ struct SessionOptions
     std::uint32_t       frame_slots = 2;
     bool                optix_validation = false;
     bool                diagnose_unwritten_pixels = false;
-    // 未指定では，カメラのサンプルと同じ三角形を描画する
-    std::optional<std::filesystem::path> model_path;
     Visualization visualization = Visualization::mesh_id;
+    DirectLightingSettings direct{};
 };
 
 struct SessionStatistics
@@ -44,17 +45,22 @@ struct SessionStatistics
     std::uint64_t frame_allocations = 0;
     std::uint64_t render_launches   = 0;
     std::uint64_t diagnostic_clears = 0;
+    std::uint64_t light_table_builds = 0;
+    std::uint64_t light_count = 0;
+    std::uint64_t light_table_bytes = 0;
 };
 
 class RenderSession final
 {
 public:
     using Report = std::function<void(std::string)>;
+    // ファイルの読み込み・配置・材質の解決を終えた CPU シーンを受け取る．
     RenderSession(
-        CUdevice                        device, 
-        const std::filesystem::path&    module,
-        const SessionOptions&           options = {},
-        Report                          report = {}
+        CUdevice device,
+        const std::filesystem::path& module,
+        scene::Scene source,
+        const SessionOptions& options = {},
+        Report report = {}
     );
 
     ~RenderSession() noexcept;
@@ -73,6 +79,8 @@ public:
     // 次に投入するフレームから表示方式を変更する．
     void set_visualization(Visualization mode);
     [[nodiscard]] Visualization visualization() const noexcept;
+    // 値がある場合は直接照明を使用できない．形状の可視化には引き続き利用できる．
+    [[nodiscard]] const std::optional<std::string>& direct_lighting_unavailable_reason() const noexcept;
 
     // true: 1 下位の描画処理を投入した
     // false: 空きスロットがなく未投入

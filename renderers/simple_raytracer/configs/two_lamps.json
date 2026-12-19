@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 960,
+    "height": 720,
+    "visualization": "direct_lighting",
+    "direct_lighting": {
+      "light_samples": 64,
+      "seed": 1,
+      "shadows": true
+    }
+  },
+  "scene": {
+    "models": [
+      {"id": "floor_model", "path": "models/lamp_floor.obj"},
+      {"id": "lamp_model", "path": "models/panel_lamp.obj"}
+    ],
+    "materials": [
+      {
+        "id": "floor",
+        "type": "lambert",
+        "reflectance": [0.65, 0.65, 0.65]
+      },
+      {
+        "id": "housing",
+        "type": "lambert",
+        "reflectance": [0.08, 0.11, 0.14]
+      },
+      {
+        "id": "warm_panel",
+        "type": "lambert",
+        "reflectance": [0.65, 0.65, 0.65],
+        "emission": [12.0, 8.0, 4.0],
+        "two_sided_emission": false
+      },
+      {
+        "id": "cool_panel",
+        "type": "lambert",
+        "reflectance": [0.65, 0.65, 0.65],
+        "emission": [4.0, 7.0, 12.0],
+        "two_sided_emission": false
+      },
+      {
+        "id": "panel_off",
+        "type": "lambert",
+        "reflectance": [0.65, 0.65, 0.65],
+        "emission": [0.0, 0.0, 0.0]
+      }
+    ],
+    "instances": [
+      {
+        "id": "floor",
+        "model": "floor_model",
+        "material_overrides": {"Floor": "floor"}
+      },
+      {
+        "id": "left_lamp",
+        "model": "lamp_model",
+        "transform": [
+          [1.0, 0.0, 0.0, -1.5],
+          [0.0, 0.9063078, -0.4226183, 2.2],
+          [0.0, 0.4226183, 0.9063078, -1.9]
+        ],
+        "material_overrides": {"Casing": "housing", "Panel": "warm_panel"}
+      },
+      {
+        "id": "right_lamp",
+        "model": "lamp_model",
+        "transform": [
+          [1.0, 0.0, 0.0, 1.5],
+          [0.0, 0.9063078, -0.4226183, 2.2],
+          [0.0, 0.4226183, 0.9063078, -1.9]
+        ],
+        "material_overrides": {"Casing": "housing", "Panel": "cool_panel"}
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [4.8, 5.2, 8.0],
+      "target": [0.0, 0.6, -0.4],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 43.0
+    }
+  },
+  "output": {
+    "path": "../../../output/simple_raytracer_two_lamps.png",
+    "format": "png",
+    "color_encoding": "srgb",
+    "tone_mapping": "clip",
+    "exposure_ev": 0.0
+  }
+}

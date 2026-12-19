@@ -1,5 +1,6 @@
 #include <renderer/simple_raytracer/render_session.hpp>
 #include <renderer/gpu/image_readback.hpp>
+#include <renderer/mesh_io/load_scene.hpp>
 
 #include <cuda_driver_wrapper/device.hpp>
 #include <cuda_driver_wrapper/stream.hpp>
@@ -59,10 +60,10 @@ void check_scene()
     rt::SessionOptions options;
     options.extent = {81, 41};
     options.camera.projection = renderer::camera::Orthographic{2.05f};
-    options.model_path = "instances.gltf";
     options.optix_validation = true;
     cuda::initialize_driver();
-    rt::RenderSession session(cuda::get_device(0), rt::module_path(u8"" RENDERER_MODULE_DIRECTORY), options);
+    rt::RenderSession session(cuda::get_device(0), rt::module_path(u8"" RENDERER_MODULE_DIRECTORY),
+        renderer::mesh_io::load_scene("instances.gltf"), options);
     session.wait_idle();
     require(session.collect() == renderer::task_execution::MaintenanceStatus::idle,
         "Scene build is still pending");
@@ -79,6 +80,11 @@ void check_scene()
     require(!same_color(id[0], id[1]) && !same_color(id[1], background),
         "Different meshes must have different ID colors");
 
+    session.set_visualization(rt::Visualization::instance_id);
+    const auto instances = render_samples(session, stream);
+    require(!same_color(instances[0], instances[2]),
+        "Different placements of shared geometry must have different instance ID colors");
+
     session.set_visualization(rt::Visualization::geometric_normal);
     const auto normals = render_samples(session, stream);
     // 左の前面は z = 0.34 + 0.5 x，中央は +Z．右は左を鏡映・非一様拡縮して Z 軸回りに 90 度回す．
@@ -91,6 +97,8 @@ void check_scene()
     const auto statistics = session.statistics();
     require(statistics.gas_builds == 2 && statistics.ias_builds == 1,
         "Three placements of two meshes require two GAS builds and one IAS build");
+    require(statistics.light_table_builds == 0 && statistics.light_table_bytes == 0,
+        "ID and normal visualization must not build light sampling tables");
 }
 } // namespace
 

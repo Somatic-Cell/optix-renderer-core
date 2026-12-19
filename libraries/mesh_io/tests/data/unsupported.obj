@@ -1,0 +1,16 @@
+mtllib unsupported.mtl
+v 0 0 0
+v 1 0 0
+v 0 1 0
+o mirror
+usemtl mirror
+f 1 2 3
+o transparent
+usemtl transparent
+f 1 2 3
+o specular
+usemtl specular
+f 1 2 3
+o diffuse
+usemtl diffuse
+f 1 2 3

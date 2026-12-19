@@ -3,6 +3,8 @@
 #include <renderer/app_support/camera_json.hpp>
 #include <renderer/config_io/json_document.hpp>
 
+#include <array>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -68,6 +70,22 @@ Json configured_document(bool orthographic)
         ? Json{{"type", "orthographic"}, {"vertical_extent", 3.5}}
         : Json{{"type", "pinhole"}, {"vertical_fov_degrees", 62.5}};
     return document;
+}
+
+Json described_scene()
+{
+    return {
+        {"models", Json::array({
+            {{"id", "lamp"}, {"path", "../models/照明 lamp.obj"}},
+            {{"id", "floor"}, {"path", "../models/floor.obj"}}})},
+        {"instances", Json::array({
+            {{"id", "left"}, {"model", "lamp"}, {"translation", {-2.0, 0.0, 0.0}}},
+            {{"id", "right"}, {"model", "lamp"}, {"translation", {2.0, 0.0, 0.0}},
+                {"material_overrides", {{"panel", "off"}}}},
+            {{"id", "floor"}, {"model", "floor"}}})},
+        {"materials", Json::array({
+            {{"id", "off"}, {"reflectance", {0.8, 0.8, 0.8}}, {"emission", {0.0, 0.0, 0.0}}}})}
+    };
 }
 
 } // namespace
@@ -316,10 +334,20 @@ int main(int argc, char** argv)
             auto document = defaults();
             auto& mode = document["renderer"]["visualization"];
             require(mode == "mesh_id", "Mesh ID が既定の表示方式になっていません");
-            mode = "geometric_normal";
-            const auto config = document.get<RenderConfig>();
-            require(config.renderer.visualization == Visualization::geometric_normal && Json(config) == document,
-                "幾何法線の指定を読み書きできません");
+            const std::array choices{
+                std::pair{"mesh_id", Visualization::mesh_id},
+                std::pair{"geometric_normal", Visualization::geometric_normal},
+                std::pair{"instance_id", Visualization::instance_id},
+                std::pair{"material_id", Visualization::material_id},
+                std::pair{"shading_normal", Visualization::shading_normal},
+                std::pair{"direct_lighting", Visualization::direct_lighting}};
+            for (const auto& [name, value] : choices)
+            {
+                mode = name;
+                const auto config = document.get<RenderConfig>();
+                require(config.renderer.visualization == value && Json(config) == document,
+                    "表示方式を読み書きできません");
+            }
             mode = "unknown";
             rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "visualization");
             document["renderer"].erase("visualization");
@@ -327,12 +355,83 @@ int main(int argc, char** argv)
                 "表示方式を省略した設定で Mesh ID が選択されません");
         });
 
+        test("直接照明の設定と64ビット乱数シードを保持する", []
+        {
+            auto document = defaults();
+            require(document["renderer"]["direct_lighting"]
+                == Json{{"light_samples", 64}, {"seed", 1}, {"shadows", true}},
+                "直接照明の既定値が異なります");
+            document["renderer"]["direct_lighting"] = {
+                {"light_samples", 7}, {"seed", (std::numeric_limits<std::uint64_t>::max)()},
+                {"shadows", false}};
+            const auto config = document.get<RenderConfig>();
+            require(config.renderer.direct.light_samples == 7 && !config.renderer.direct.shadows,
+                "直接照明の設定が適用されません");
+            require(config.renderer.direct.seed == (std::numeric_limits<std::uint64_t>::max)()
+                && Json(config) == document, "64ビットシードが変化しました");
+            document["renderer"]["direct_lighting"]["seed"] = 0;
+            require(document.get<RenderConfig>().renderer.direct.seed == 0,
+                "シード0を指定できません");
+            document["renderer"].erase("direct_lighting");
+            require(Json(document.get<RenderConfig>()) == defaults(),
+                "旧設定を読み込んだときの直接照明の既定値が異なります");
+        });
+
+        test("無効な直接照明設定は部分更新を残さず拒否する", []
+        {
+            auto original = configured_document(true).get<RenderConfig>();
+            const Json before = original;
+            const auto reject_field = [&](const char* field, const Json& invalid)
+            {
+                auto document = defaults();
+                document["renderer"]["direct_lighting"][field] = invalid;
+                rejects([&] { document.get_to(original); }, field);
+                require(Json(original) == before, "無効な直接照明設定が部分的に適用されました");
+            };
+            for (const auto& invalid : {Json(-1), Json(1.5), Json(true), Json("2"), Json(nullptr)})
+            {
+                reject_field("light_samples", invalid);
+                reject_field("seed", invalid);
+            }
+            reject_field("light_samples", 0);
+            reject_field("light_samples", std::uint64_t{1} << 32);
+            reject_field("seed", 18446744073709551616.0);
+            reject_field("shadows", 0);
+            reject_field("unexpected", 1);
+            auto document = defaults();
+            document["renderer"]["direct_lighting"] = nullptr;
+            rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "direct_lighting");
+            original.renderer.direct.light_samples = 0;
+            rejects([&] { static_cast<void>(Json(original)); }, "light_samples");
+        });
+
+        test("複数モデルと配置ごとの材質指定を設定から保持する", []
+        {
+            auto document = configured_document(false);
+            document["scene"] = described_scene();
+            const auto config = document.get<RenderConfig>();
+            require(config.scene.models.size() == 2 && config.scene.instances.size() == 3
+                && config.scene.materials.size() == 1,
+                "シーンのモデル・配置・材質が保持されません");
+            require(config.scene.instances[0].object_to_world.translation.x == -2.0f
+                && config.scene.instances[1].material_overrides.at("panel") == "off",
+                "配置ごとの変換または材質指定が保持されません");
+            const Json canonical = config;
+            require(Json(canonical.get<RenderConfig>()) == canonical,
+                "シーンの保存と再読み込みで設定が変化しました");
+            auto previous = config;
+            document["scene"]["models"][0]["paht"] = "typo.obj";
+            rejects([&] { document.get_to(previous); }, "scene: models: [0]");
+            require(Json(previous) == canonical, "無効なシーンで以前の設定が変更されました");
+        });
+
         test("シーンを省略したときは外部モデルを使用しない", []
         {
             RenderConfig config;
-            config.scene.model_path = "previous.obj";
+            config.scene.models.push_back({"previous", "previous.obj"});
+            config.scene.instances.push_back({"previous", "previous", {}, {}});
             Json{{"schema_version", 1}}.get_to(config);
-            require(!config.scene.model_path, "以前のモデル指定が残っています");
+            require(config.scene.models.empty() && config.scene.instances.empty(), "以前のモデル指定が残っています");
             require(!Json(config).at("scene").contains("model_path"), "未指定のモデルが書き出されています");
         });
 
@@ -363,18 +462,47 @@ int main(int argc, char** argv)
                 const auto original = renderer::simple_raytracer::load_render_config(source);
                 require(original.output.path == root / "images" / (model + ".png"),
                     "relative output was not resolved against the source config");
-                require(original.scene.model_path == root / "assets" / u8"見本 cube.obj",
+                require(original.scene.models.size() == 1
+                    && original.scene.models[0].path == root / "assets" / u8"見本 cube.obj",
                     "モデルパスが元の設定ファイルから解決されていません");
                 renderer::simple_raytracer::save_render_config(destination, original);
                 const auto saved = io::load_json_document(destination);
                 require(saved["camera"] == document["camera"], "saving changed the camera");
                 require(saved["output"]["path"] == "../../images/" + model + ".png",
                     "save as did not rewrite the relative output path");
-                require(saved["scene"]["model_path"] == "../../assets/見本 cube.obj",
+                require(!saved["scene"].contains("model_path")
+                    && saved["scene"]["models"][0]["path"] == "../../assets/見本 cube.obj",
                     "保存先を基準にモデルパスを書き換えていません");
                 const auto restored = renderer::simple_raytracer::load_render_config(destination);
                 require(Json(restored) == Json(original), "save as changed the effective configuration");
             }
+        });
+
+        test("複数モデルの保存先変更で全パスの参照先を維持する", [&]
+        {
+            const auto root = std::filesystem::absolute(argv[1]).lexically_normal();
+            std::filesystem::create_directories(root / "original");
+            std::filesystem::create_directories(root / "saved" / "nested");
+            const auto source = root / "original" / "multi-model.json";
+            const auto destination = root / "saved" / "nested" / "multi-model.json";
+            auto document = configured_document(true);
+            document["scene"] = described_scene();
+            document["renderer"]["visualization"] = "direct_lighting";
+            document["output"]["path"] = "../images/direct.png";
+            io::save_json_document(source, document);
+            const auto original = renderer::simple_raytracer::load_render_config(source);
+            require(original.scene.models[0].path == root / "models" / u8"照明 lamp.obj"
+                && original.scene.models[1].path == root / "models" / "floor.obj",
+                "複数モデルのパスが設定ファイルから解決されません");
+            renderer::simple_raytracer::save_render_config(destination, original);
+            const auto saved = io::load_json_document(destination);
+            require(saved["scene"]["models"][0]["path"] == "../../models/照明 lamp.obj"
+                && saved["scene"]["models"][1]["path"] == "../../models/floor.obj",
+                "保存先を基準に全モデルのパスを書き換えていません");
+            require(saved["output"]["path"] == "../../images/direct.png",
+                "保存先を基準に出力パスを書き換えていません");
+            const auto restored = renderer::simple_raytracer::load_render_config(destination);
+            require(Json(restored) == Json(original), "保存先の変更で有効な設定が変化しました");
         });
 
         std::cout << "Simple raytracer config I/O: " << passed << " tests passed\n";

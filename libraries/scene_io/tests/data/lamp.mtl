@@ -1,0 +1,7 @@
+newmtl housing
+Kd 0.2 0.3 0.4
+illum 1
+newmtl panel
+Kd 0.1 0.1 0.1
+Ke 6 3 1
+illum 1

@@ -1,0 +1,9 @@
+# この例のために作成した床．幾何法線は +Y．
+mtllib lamp_floor.mtl
+o Floor
+v -4.0 0.0 -3.0
+v -4.0 0.0 4.0
+v 4.0 0.0 4.0
+v 4.0 0.0 -3.0
+usemtl Floor
+f 1 2 3 4

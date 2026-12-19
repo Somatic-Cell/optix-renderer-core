@@ -2,7 +2,8 @@ add_library(renderer_simple_raytracer_types INTERFACE)
 add_library(renderer::simple_raytracer_types ALIAS renderer_simple_raytracer_types)
 target_include_directories(renderer_simple_raytracer_types INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/types/include")
 
-renderer_require_mesh_io()
+renderer_require_scene_io()
+renderer_require_cuda_sampling()
 add_library(renderer_simple_raytracer STATIC src/render_session.cpp)
 add_library(renderer::simple_raytracer ALIAS renderer_simple_raytracer)
 renderer_configure_host(renderer_simple_raytracer)
@@ -18,18 +19,24 @@ target_link_libraries(renderer_simple_raytracer
         renderer::gpu
         renderer::image_types
         renderer::task_execution
+        renderer::scene
     PRIVATE
-        renderer::mesh_io
+        renderer::emitter_sampling
         renderer::optix_scene
 )
 
 renderer_add_optix_module(renderer_simple_raytracer_module device/programs.cu
     STAGE_AS simple_raytracer/programs.optixir)
 target_include_directories(renderer_simple_raytracer_module PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/shared")
-# デバイス側はカメラのヘッダだけを使う
+# デバイスでは共有するシーン表と BSDF のヘッダを使う．
 target_link_libraries(renderer_simple_raytracer_module PRIVATE
     renderer::simple_raytracer_types
     "$<COMPILE_ONLY:renderer::camera>"
+    "$<COMPILE_ONLY:renderer::optix_scene>"
+    renderer::bsdf
+    renderer::emitter
+    renderer::interaction
+    cuda_sampling::cuda_sampling
     renderer::image_types
 )
 renderer_require_gpu_module(renderer_simple_raytracer renderer_simple_raytracer_module

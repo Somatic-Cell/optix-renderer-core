@@ -1,6 +1,9 @@
 #pragma once
 
 #include <renderer/simple_raytracer/visualization.hpp>
+#include <renderer/simple_raytracer/direct_lighting_settings.hpp>
+#include <renderer/optix_scene/surface_tables_view.hpp>
+#include <renderer/optix_scene/mesh_light_tables_view.hpp>
 #include <renderer/camera/camera.hpp>
 #include <renderer/image_types/pixel.hpp>
 
@@ -12,8 +15,7 @@ namespace renderer::simple_raytracer
 // メッシュに対応する hitgroup の SBT レコードに格納する
 struct MeshHitData
 {
-    const cuda_render_math::vec3f* geometric_normals;
-    std::uint32_t mesh_id;
+    optix_scene::TriangleMeshView mesh;
 };
 
 struct LaunchParams
@@ -24,6 +26,9 @@ struct LaunchParams
     OptixTraversableHandle traversable;
     camera::Camera camera;
     Visualization visualization;
+    optix_scene::SurfaceTablesView surfaces;
+    optix_scene::MeshLightTablesView lights;
+    DirectLightingSettings direct;
 };
 
 } // namespace renderer::simple_raytracer

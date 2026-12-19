@@ -28,9 +28,11 @@ struct SourceInfo
     // 表示方式を選べるレンダラが項目名と初期選択を返す．空なら選択欄は表示しない
     std::vector<std::string> visualization_names{};
     std::size_t visualization_index = 0;
+    // 利用できない表示方式など，固定シーンについて利用者へ伝える説明
+    std::string visualization_note{};
 };
 
-// このクラスはビューワのワーカースレッドが生成，操作，破棄する．
+// このクラスはビューワのワーカースレッドが生成，操作，破棄する
 // 取得した画像ハンドルは,スレッドに渡して保持できる
 // FrameSlot は 2 つ以上必要
 class FrameSource

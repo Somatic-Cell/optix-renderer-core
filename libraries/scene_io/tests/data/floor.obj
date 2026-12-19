@@ -1,0 +1,7 @@
+mtllib floor.mtl
+o floor
+v -2 0 -2
+v -2 0 2
+v 2 0 2
+usemtl housing
+f 1 2 3

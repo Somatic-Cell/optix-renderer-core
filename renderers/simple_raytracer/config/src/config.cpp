@@ -4,6 +4,7 @@
 #include <renderer/app_support/device_json.hpp>
 #include <renderer/app_support/output_json.hpp>
 #include <renderer/config_io/json_fields.hpp>
+#include <renderer/scene_io/build_scene.hpp>
 
 #include <array>
 #include <stdexcept>
@@ -19,7 +20,19 @@ namespace
 
 constexpr std::array visualization_names{
     std::pair{std::string_view{"mesh_id"}, Visualization::mesh_id},
-    std::pair{std::string_view{"geometric_normal"}, Visualization::geometric_normal}
+    std::pair{std::string_view{"geometric_normal"}, Visualization::geometric_normal},
+    std::pair{std::string_view{"instance_id"}, Visualization::instance_id},
+    std::pair{std::string_view{"material_id"}, Visualization::material_id},
+    std::pair{std::string_view{"shading_normal"}, Visualization::shading_normal},
+    std::pair{std::string_view{"direct_lighting"}, Visualization::direct_lighting}
+};
+
+constexpr auto direct_lighting_fields = [](auto& fields, auto& value)
+{
+    fields.field("light_samples", value.light_samples);
+    fields.field("seed", value.seed);
+    fields.field("shadows", value.shadows);
+    validate_direct_lighting(value);
 };
 
 constexpr auto renderer_fields = [](auto& fields, auto& value)
@@ -34,6 +47,7 @@ constexpr auto renderer_fields = [](auto& fields, auto& value)
     fields.field("width",   value.extent.width);
     fields.field("height",  value.extent.height);
     fields.field("visualization", value.visualization, config_io::JsonEnumCodec{visualization_names});
+    fields.field("direct_lighting", value.direct);
 };
 
 constexpr auto config_fields = [](auto& fields, auto& value)
@@ -67,6 +81,16 @@ void validate_config(const RenderConfig& value)
 
 } // namespace
 
+void from_json(const nlohmann::json& document, DirectLightingSettings& value)
+{
+    config_io::read_json_fields(document, value, direct_lighting_fields);
+}
+
+void to_json(nlohmann::json& document, const DirectLightingSettings& value)
+{
+    document = config_io::write_json_fields(value, direct_lighting_fields);
+}
+
 void from_json(const nlohmann::json& document, RendererSettings& value)
 {
     config_io::read_json_fields(document, value, renderer_fields);
@@ -98,8 +122,7 @@ RenderConfig load_render_config(const std::filesystem::path& path)
     auto config = app_support::load_config_file<RenderConfig>(config_path);
     config.output.path = app_support::resolve_config_path(
         config_path.parent_path(), config.output.path);
-    if (auto& model = config.scene.model_path; model)
-        model = app_support::resolve_config_path(config_path.parent_path(), *model);
+    scene_io::resolve_model_paths(config.scene, config_path.parent_path());
     return config;
 }
 
@@ -110,11 +133,29 @@ void save_render_config(const std::filesystem::path& path, const RenderConfig& c
     nlohmann::json document(config);
     document["output"]["path"] = config_io::path_to_utf8(
         app_support::relative_config_path(config_path.parent_path(), config.output.path));
-    if (const auto& model = config.scene.model_path; model)
-        document["scene"]["model_path"] = config_io::path_to_utf8(
-            app_support::relative_config_path(config_path.parent_path(), *model));
+    document["scene"] = scene_io::relative_model_paths(config.scene, config_path.parent_path());
     config_io::save_json_document(config_path, document);
 }
 
+
+scene::Scene build_render_scene(const scene_io::SceneSettings& settings)
+{
+    if (!settings.models.empty() || !settings.instances.empty() || !settings.materials.empty())
+        return scene_io::build_scene(settings);
+
+    scene::TriangleMesh triangle{
+        .positions = {
+            {-0.75f,    -0.65f,     0.0f}, 
+            {0.75f,     -0.65f,     0.0f}, 
+            {0.0f,      0.75f,      0.0f}
+        },
+        .triangles = {{0, 1, 2}}
+    };
+    
+    scene::Scene result;
+    result.geometry.meshes.push_back(std::move(triangle));
+    result.geometry.instances.push_back({.mesh_index = 0});
+    return result;
+}
 
 } // namespace renderer::simple_raytracer

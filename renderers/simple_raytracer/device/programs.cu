@@ -1,72 +1,236 @@
 #include "launch_params.hpp"
-
+#include <renderer/optix_scene/triangle_hit.cuh>
+#include <renderer/bsdf/lambert.hpp>
+#include <renderer/interaction/surface_interaction.hpp>
 #include <cuda_render_math/cuda_vector_interop.hpp>
-#include <cuda_render_math/vector_geometry.hpp>
+#include <cuda_render_math/orthonormal_basis.hpp>
+#include <cuda_sampling/random/pcg32.hpp>
 #include <optix.h>
 
 #include <cfloat>
 
 extern "C"
 {
-// カメラを含む値を定数初期化し，デバイス変数の動的初期化を避ける．
 __constant__ renderer::simple_raytracer::LaunchParams params{};
-}
-
-extern "C" __global__ void __raygen__camera()
-{
-    const uint3 index = optixGetLaunchIndex();
-    // レイ生成には各画素の中心を [0, 1] に正規化した画像座標を渡す．
-    const auto ray = renderer::camera::generate_ray(params.camera,
-        (static_cast<float>(index.x) + 0.5f) / static_cast<float>(params.width),
-        (static_cast<float>(index.y) + 0.5f) / static_cast<float>(params.height));
-    unsigned int r = 0;
-    unsigned int g = 0;
-    unsigned int b = 0;
-    optixTrace(params.traversable,
-        cuda_render_math::cuda_interop::to_cuda(ray.origin),
-        cuda_render_math::cuda_interop::to_cuda(ray.direction),
-        0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255),
-        OPTIX_RAY_FLAG_DISABLE_ANYHIT, 0, 1, 0, r, g, b);
-
-    const auto offset = static_cast<unsigned long long>(index.y) * params.width + index.x;
-    params.pixels[offset] = {__uint_as_float(r), __uint_as_float(g), __uint_as_float(b)};
-}
-
-extern "C" __global__ void __miss__background()
-{
-    optixSetPayload_0(__float_as_uint(0.02f));
-    optixSetPayload_1(__float_as_uint(0.03f));
-    optixSetPayload_2(__float_as_uint(0.05f));
 }
 
 namespace
 {
-__device__ cuda_render_math::vec3f mesh_color(unsigned int id)
+using namespace cuda_render_math;
+using namespace renderer;
+using simple_raytracer::Visualization;
+
+struct TriangleId
 {
-    // 24 ビットの範囲で色を巡回し，近いメッシュ番号にも異なる色を割り当てる．
+    unsigned int instance;
+    unsigned int primitive;
+};
+
+// メッシュ ID を元にメッシュ可視化時の色を決める
+__device__ vec3f id_color(unsigned int id)
+{
     const unsigned int bits = 0x59c8f1u + 0x9e3779u * id;
     const auto channel = [](unsigned int byte) { return 0.12f + (0.80f / 255.0f) * (byte & 255u); };
     return {channel(bits >> 16), channel(bits >> 8), channel(bits)};
 }
 
-__device__ cuda_render_math::vec3f geometric_normal(const renderer::simple_raytracer::MeshHitData& mesh)
+// 可視性を調べる
+__device__ bool visible(
+    vec3f origin, 
+    vec3f target, 
+    TriangleId source, 
+    TriangleId destination
+)
 {
-    using namespace cuda_render_math;
-    const auto local = mesh.geometric_normals[optixGetPrimitiveIndex()];
-    // 逆転置でローカルの表向きを運ぶ．背面から見ても，鏡映配置でも同じ規約で表示する．
-    const auto world = optixTransformNormalFromObjectToWorldSpace(cuda_interop::to_cuda(local));
-    return normalize_robust(cuda_interop::from_cuda(world));
+    constexpr float before_endpoint = 0x1.fffffep-1f;
+    // direction の長さを保つと，パラメータ 1 が終点になる
+    optixTraverse(
+        params.traversable, 
+        cuda_interop::to_cuda(origin), 
+        cuda_interop::to_cuda(target - origin),
+        FLT_MIN, 
+        before_endpoint, 
+        0.0f, 
+        OptixVisibilityMask(255), 
+        OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
+        0, 1, 0, 
+        source.instance, source.primitive, 
+        destination.instance, destination.primitive
+    );
+    
+    return !optixHitObjectIsHit();
+}
+
+__device__ vec3f light_position(
+    const optix_scene::InstanceData& instance,
+    const optix_scene::TriangleMeshView& mesh, 
+    unsigned int primitive, 
+    vec2f u
+)
+{
+    const auto* face = mesh.vertex_indices + 3ull * primitive;
+
+    const auto p0 = mesh.positions[face[0]];
+    const auto p1 = mesh.positions[face[1]];
+    const auto p2 = mesh.positions[face[2]];
+
+    const float r = sqrtf(u.x);
+
+    const float b1 = (1.0f - u.y) * r;
+    const float b2 = u.y * r;
+
+    const auto e1 = p1 - p0;
+    const auto e2 = p2 - p0;
+
+    const vec3f local{
+        __fadd_rn(p0.x, __fmaf_rn(b1, e1.x, b2 * e2.x)),
+        __fadd_rn(p0.y, __fmaf_rn(b1, e1.y, b2 * e2.y)),
+        __fadd_rn(p0.z, __fmaf_rn(b1, e1.z, b2 * e2.z))};
+
+    const auto& t = instance.object_to_world;
+
+    // 交点復元と同じ順序で，平行移動を最後に加える．
+    const auto component = [&](int row, float translation)
+    {
+        return 
+            __fadd_rn(translation, __fmaf_rn(t.linear(row, 0), local.x,
+            __fmaf_rn(t.linear(row, 1), local.y, t.linear(row, 2) * local.z)));
+    };
+    return {component(0, t.translation.x), component(1, t.translation.y), component(2, t.translation.z)};
+}
+
+__device__ vec3f direct_lighting_at(
+    const interaction::SurfaceInteraction& surface, 
+    vec3f wo,
+    TriangleId source, 
+    float normal_offset, 
+    std::uint64_t pixel_index
+)
+{
+    if (params.lights.count == 0) return {};
+    const auto material_id = params.surfaces.instances[source.instance].material_index;
+    const bsdf::Lambert material{params.surfaces.materials[material_id].reflectance};
+    const auto frame = basis_from_unit_normal(surface.shading_normal);
+    const auto wo_local = to_local(frame, wo);
+    const auto side = dot(surface.geometric_normal, wo) >= 0.0f
+        ? surface.geometric_normal : -surface.geometric_normal;
+    const auto origin = optix_scene::device::shadow_origin(surface.position, side, normal_offset);
+    cuda_sampling::pcg32 rng(params.direct.seed, pixel_index);
+    vec3f sum{};
+    const float sample_scale = static_cast<float>(params.lights.count)
+        / static_cast<float>(params.direct.light_samples);
+    for (unsigned int s = 0; s < params.direct.light_samples; ++s)
+    {
+        const auto light_id = emitter::uniform_index(rng, params.lights.count);
+        const auto& light = params.lights.lights[light_id];
+        const auto column = emitter::uniform_index(rng, light.triangle_count);
+        const auto primitive = emitter::sample_alias(light.triangles, column, rng.next_uint32());
+        const auto& instance = params.surfaces.instances[light.instance_index];
+        const auto& mesh = params.surfaces.meshes[instance.mesh_index];
+        const auto target = light_position(instance, mesh, primitive, {rng.next_1d(), rng.next_1d()});
+        const auto ng = normalize_robust(transform_normal_from_inverse(
+            instance.world_to_object, mesh.geometric_normals[primitive]));
+        const auto delta = target - surface.position;
+        const float r2 = dot(delta, delta);
+        if (!(r2 > 0.0f)) continue;
+        const auto wi = delta * rsqrtf(r2);
+        if (dot(side, wi) <= 0.0f) continue;
+        const auto wi_local = to_local(frame, wi);
+        const auto f = material.eval(wo_local, wi_local, bsdf::TransportMode::radiance);
+        const auto le = params.surfaces.materials[instance.material_index].emission.eval(ng, -wi);
+        const auto product = cwise_mul(f, le);
+        if (product.x == 0.0f && product.y == 0.0f && product.z == 0.0f) continue;
+        if (params.direct.shadows)
+        {
+            const auto start = dot(target - origin, side) > 0.0f ? origin : surface.position;
+            if (!visible(start, target, source, {light.instance_index, primitive})) continue;
+        }
+        // 光源の一様選択 PMF と，整数化済み三角形分布の面積 PDF の両方を含める．
+        const float geometry = fabsf(wi_local.z) * fabsf(dot(ng, -wi));
+        // r2 * PDF の中間積と，サンプル総和だけによる overflow を避ける順序で評価する．
+        const float weight = (geometry / optix_scene::pdf_area(light, primitive)) / r2;
+        sum += product * (weight * sample_scale);
+    }
+    return sum;
+}
+
+__device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
+{
+    optixTraverse(params.traversable, cuda_interop::to_cuda(ray.origin), cuda_interop::to_cuda(ray.direction),
+        0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_DISABLE_ANYHIT, 0, 1, 0);
+    if (!optixHitObjectIsHit())
+        return params.visualization == Visualization::direct_lighting ? vec3f{} : vec3f{0.02f, 0.03f, 0.05f};
+    const TriangleId hit{optixHitObjectGetInstanceId(), optixHitObjectGetPrimitiveIndex()};
+    const auto& instance = params.surfaces.instances[hit.instance];
+    if (params.visualization == Visualization::mesh_id) return id_color(instance.mesh_index);
+    if (params.visualization == Visualization::instance_id) return id_color(hit.instance);
+    if (params.visualization == Visualization::material_id) return id_color(instance.material_index);
+
+    unsigned int px{}, py{}, pz{}, gx{}, gy{}, gz{}, nx{}, ny{}, nz{}, offset{};
+    optixInvoke(px, py, pz, gx, gy, gz, nx, ny, nz, offset);
+    const vec3f ng{__uint_as_float(gx), __uint_as_float(gy), __uint_as_float(gz)};
+    const vec3f ns{__uint_as_float(nx), __uint_as_float(ny), __uint_as_float(nz)};
+    if (params.visualization == Visualization::geometric_normal) return ng * 0.5f + vec3f{0.5f};
+    if (params.visualization == Visualization::shading_normal) return ns * 0.5f + vec3f{0.5f};
+    const interaction::SurfaceInteraction surface{
+        {__uint_as_float(px), __uint_as_float(py), __uint_as_float(pz)}, ng, ns};
+    const auto le = params.surfaces.materials[instance.material_index].emission.eval(ng, -ray.direction);
+    // 発光する表面も，同じ材質に設定された反射率で直接照明を反射する．
+    return le + direct_lighting_at(surface, -ray.direction, hit, __uint_as_float(offset), pixel_index);
 }
 } // namespace
 
+extern "C" __global__ void __raygen__camera()
+{
+    const uint3 index = optixGetLaunchIndex();
+    const auto pixel = static_cast<std::uint64_t>(index.y) * params.width + index.x;
+    const auto ray = renderer::camera::generate_ray(params.camera,
+        (static_cast<float>(index.x) + 0.5f) / static_cast<float>(params.width),
+        (static_cast<float>(index.y) + 0.5f) / static_cast<float>(params.height));
+    const auto value = camera_value(ray, pixel);
+    params.pixels[pixel] = {value.x, value.y, value.z};
+}
+
+// raygen が hit object の状態を調べる．背景の処理はそこで行う．
+extern "C" __global__ void __miss__background() {}
+
 extern "C" __global__ void __closesthit__triangle()
 {
-    using namespace renderer::simple_raytracer;
-    const auto& mesh = *reinterpret_cast<const MeshHitData*>(optixGetSbtDataPointer());
-    const auto color = params.visualization == Visualization::mesh_id
-        ? mesh_color(mesh.mesh_id)
-        : (geometric_normal(mesh) + cuda_render_math::vec3f(1.0f)) * 0.5f;
-    optixSetPayload_0(__float_as_uint(color.x));
-    optixSetPayload_1(__float_as_uint(color.y));
-    optixSetPayload_2(__float_as_uint(color.z));
+    using namespace cuda_render_math;
+    const auto& mesh = reinterpret_cast<const renderer::simple_raytracer::MeshHitData*>(optixGetSbtDataPointer())->mesh;
+    const auto primitive = optixGetPrimitiveIndex();
+    const auto* face = mesh.vertex_indices + 3ull * primitive;
+    const auto hit = renderer::optix_scene::device::triangle_hit(mesh.positions[face[0]],
+        mesh.positions[face[1]], mesh.positions[face[2]], mesh.geometric_normals[primitive],
+        params.visualization == Visualization::direct_lighting && params.direct.shadows);
+    auto normal = hit.normal;
+    if (mesh.shading_normals)
+    {
+        const auto uv = optixGetTriangleBarycentrics();
+        const auto local = mesh.shading_normals[face[0]] * (1.0f - uv.x - uv.y)
+            + mesh.shading_normals[face[1]] * uv.x + mesh.shading_normals[face[2]] * uv.y;
+        const auto world = cuda_interop::from_cuda(optixTransformNormalFromObjectToWorldSpace(cuda_interop::to_cuda(local)));
+        vec3f candidate{};
+        if (try_normalize(world, candidate)) normal = dot(candidate, hit.normal) >= 0.0f ? candidate : -candidate;
+    }
+    optixSetPayload_0(__float_as_uint(hit.position.x));
+    optixSetPayload_1(__float_as_uint(hit.position.y));
+    optixSetPayload_2(__float_as_uint(hit.position.z));
+    optixSetPayload_3(__float_as_uint(hit.normal.x));
+    optixSetPayload_4(__float_as_uint(hit.normal.y));
+    optixSetPayload_5(__float_as_uint(hit.normal.z));
+    optixSetPayload_6(__float_as_uint(normal.x));
+    optixSetPayload_7(__float_as_uint(normal.y));
+    optixSetPayload_8(__float_as_uint(normal.z));
+    optixSetPayload_9(__float_as_uint(hit.normal_offset));
+}
+
+extern "C" __global__ void __anyhit__shadow()
+{
+    const auto instance = optixGetInstanceId();
+    const auto primitive = optixGetPrimitiveIndex();
+    // 両端の三角形だけを除外する．同じ発光メッシュの別の面は遮蔽物になる．
+    if ((instance == optixGetPayload_0() && primitive == optixGetPayload_1())
+        || (instance == optixGetPayload_2() && primitive == optixGetPayload_3()))
+        optixIgnoreIntersection();
 }

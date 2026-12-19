@@ -136,7 +136,7 @@ struct JsonArrayCodec
         }
         
         std::vector<T> result;
-        result.reserve<T>(document.size());
+        result.reserve(document.size());
 
         for(const auto& item : document)
         {

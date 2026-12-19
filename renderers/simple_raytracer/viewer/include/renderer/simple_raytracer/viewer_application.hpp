@@ -25,7 +25,18 @@ public:
     [[nodiscard]] render_viewer::SourceInfo info() const override
     {
         auto result = SessionFrameSource::info();
-        result.visualization_names = {"Mesh ID", "Geometric normal"};
+        result.visualization_names = {
+            "Mesh ID", 
+            "Geometric normal", 
+            "Instance ID", 
+            "Material ID", 
+            "Shading normal"
+        };
+        
+        if (const auto& reason = session_.direct_lighting_unavailable_reason())
+            result.visualization_note = "Direct lighting unavailable: " + *reason;
+        else
+            result.visualization_names.emplace_back("Direct lighting");
         result.visualization_index = static_cast<std::size_t>(session_.visualization());
         return result;
     }
@@ -50,12 +61,12 @@ public:
     SessionOptions options;
     options.extent = config.renderer.extent;
     options.camera = config.camera;
-    options.model_path = config.scene.model_path;
     options.visualization = config.renderer.visualization;
+    options.direct = config.renderer.direct;
     options.frame_slots = 2;
     options.optix_validation = config.device.optix_validation;
 
-    application.create_source = [options, ordinal = config.device.ordinal](
+    application.create_source = [options, scene_settings = config.scene, ordinal = config.device.ordinal](
         const render_viewer::LaunchEnvironment& environment,
         const task_execution::TaskContext& task)
     {
@@ -69,13 +80,18 @@ public:
         }
         auto launch_options = options;
         launch_options.optix_validation = options.optix_validation || environment.validation;
-        return std::make_unique<detail::SimpleRaytracerFrameSource>(
-            environment.device, module_path(environment.module_directory), launch_options,
-            [&task](std::string message)
+        const auto report = [&task](std::string message)
             {
                 task.cancellation_point();
                 task.report(std::move(message));
-            });
+            };
+        // ファイル読み込みとシーン構築も，表示スレッドではなく準備タスクで行う．
+        report("Loading scene");
+        auto source = build_render_scene(scene_settings);
+        task.cancellation_point();
+        return std::make_unique<detail::SimpleRaytracerFrameSource>(
+            environment.device, module_path(environment.module_directory),
+            std::move(source), launch_options, report);
     };
     return application;
 }

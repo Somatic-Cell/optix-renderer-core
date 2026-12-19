@@ -7,6 +7,7 @@ target_include_directories(renderer_simple_raytracer_config PUBLIC "${CMAKE_CURR
 
 target_link_libraries(renderer_simple_raytracer_config PUBLIC 
     renderer::simple_raytracer_types
+    renderer::scene_io
     renderer::app_support 
     renderer::camera
 )

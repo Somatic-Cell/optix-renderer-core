@@ -1,0 +1,231 @@
+#include <renderer/simple_raytracer/render_session.hpp>
+#include <cuda_driver_wrapper/device.hpp>
+#include <cuda_driver_wrapper/device_memory.hpp>
+#include <cuda_driver_wrapper/event.hpp>
+
+#include <cmath>
+#include <iostream>
+#include <numbers>
+#include <span>
+#include <stdexcept>
+#include <string>
+
+namespace
+{
+namespace rt = renderer::simple_raytracer;
+namespace cuda = cuda_driver_wrapper;
+using namespace cuda_render_math;
+using renderer::scene::Scene;
+using renderer::RGB32f;
+
+void require(bool condition, const char* message)
+{
+    if (!condition) throw std::runtime_error(message);
+}
+
+rt::SessionOptions options()
+{
+    rt::SessionOptions result;
+    result.extent = {1, 1};
+    result.camera.pose = {{0, 0, 0.25f}, {0, 0, 0}, {0, 1, 0}};
+    result.camera.projection = renderer::camera::Orthographic{1};
+    result.visualization = rt::Visualization::direct_lighting;
+    result.direct.light_samples = 65536;
+    result.direct.seed = 19;
+    result.optix_validation = true;
+    return result;
+}
+
+void append_panel(renderer::scene::TriangleMesh& mesh, float z, float half_width)
+{
+    const auto first = static_cast<std::uint32_t>(mesh.positions.size());
+    mesh.positions.insert(mesh.positions.end(), {
+        {-half_width, -half_width, z}, {half_width, -half_width, z},
+        {half_width, half_width, z}, {-half_width, half_width, z}});
+    // -Z 向き．camera は受光面と発光面の間にある．
+    mesh.triangles.push_back({first, first + 2, first + 1});
+    mesh.triangles.push_back({first, first + 3, first + 2});
+}
+
+Scene scene(bool self_occluder = false, bool second_on = false)
+{
+    Scene result;
+    result.materials[0].reflectance = {0.6f, 0.4f, 0.2f};
+    renderer::scene::Material emitter;
+    emitter.name = "Panel";
+    emitter.reflectance = {};
+    emitter.emission = {3, 2, 1};
+    result.materials.push_back(emitter);
+    auto second = emitter;
+    if (!second_on) second.emission = {};
+    result.materials.push_back(second);
+    result.geometry.meshes.push_back({
+        .positions = {{-4, -3, 0}, {4, -3, 0}, {0, 5, 0}}, .triangles = {{0, 1, 2}}});
+    renderer::scene::TriangleMesh light;
+    append_panel(light, 1, 1);
+    if (self_occluder) append_panel(light, 0.5f, 1.5f);
+    result.geometry.meshes.push_back(std::move(light));
+    result.geometry.instances.push_back({.mesh_index = 0, .material_index = 0});
+    result.geometry.instances.push_back({.mesh_index = 1, .material_index = 1});
+    renderer::scene::MeshInstance right{.mesh_index = 1, .material_index = 2};
+    right.object_to_world.translation = {3, 0, 0};
+    result.geometry.instances.push_back(right);
+    return result;
+}
+
+RGB32f render(rt::RenderSession& session)
+{
+    require(session.try_advance(), "Direct-lighting render was rejected");
+    const auto frame = session.take_latest_image();
+    require(frame.has_value(), "Direct-lighting frame is missing");
+    cuda::synchronize_event(frame->completion_event());
+    RGB32f value{};
+    cuda::copy_device_to_host(std::as_writable_bytes(std::span(&value, 1)), frame->image().memory);
+    require(std::isfinite(value.r) && std::isfinite(value.g) && std::isfinite(value.b), "Non-finite radiance");
+    return value;
+}
+
+// シェーダやサンプリング実装を呼ばず，平行な矩形の面積積分を独立に数値評価する．
+double reference_integral(double height, double half_width, double center_x = 0)
+{
+    constexpr unsigned int resolution = 512;
+    const double step = 2 * half_width / resolution;
+    double sum = 0;
+    for (unsigned int y = 0; y < resolution; ++y)
+        for (unsigned int x = 0; x < resolution; ++x)
+        {
+            const double px = center_x - half_width + (x + 0.5) * step;
+            const double py = -half_width + (y + 0.5) * step;
+            const double r2 = px * px + py * py + height * height;
+            sum += height * height / (r2 * r2);
+        }
+    return sum * step * step;
+}
+
+void compare(RGB32f actual, double integral)
+{
+    const auto close = [integral](float value, double reflectance, double emission)
+    {
+        const double expected = reflectance * emission * integral / std::numbers::pi_v<double>;
+        return std::abs(value - expected) <= 0.02 * expected + 1e-5;
+    };
+    require(close(actual.r, 0.6, 3) && close(actual.g, 0.4, 2) && close(actual.b, 0.2, 1),
+        "Direct illumination differs from an independent area integral by more than 2 percent");
+}
+
+void check_lights(CUdevice device, const std::filesystem::path& module)
+{
+    auto settings = options();
+    settings.visualization = rt::Visualization::mesh_id;
+    rt::RenderSession session(device, module, scene(), settings);
+    require(session.statistics().light_table_builds == 0 && session.statistics().light_table_bytes == 0,
+        "Geometry visualization allocated light distributions");
+    static_cast<void>(render(session));
+    session.set_visualization(rt::Visualization::direct_lighting);
+    const auto first = render(session);
+    compare(first, reference_integral(1, 1));
+    require(session.statistics().light_count == 1, "An extinguished panel became a light");
+    session.set_visualization(rt::Visualization::shading_normal);
+    session.set_visualization(rt::Visualization::direct_lighting);
+    const auto repeated = render(session);
+    require(first.r == repeated.r && first.g == repeated.g && first.b == repeated.b,
+        "A fixed seed and unchanged scene must reproduce the same sample estimate");
+    const auto stats = session.statistics();
+    require(stats.light_table_builds == 1 && stats.gas_builds == 2 && stats.ias_builds == 1
+        && stats.pipeline_builds == 1, "Mode changes rebuilt shared geometry or light tables");
+
+    rt::RenderSession two(device, module, scene(false, true), options());
+    compare(render(two), reference_integral(1, 1) + reference_integral(1, 1, 3));
+    require(two.statistics().light_count == 2, "Two emissive instances were not sampled separately");
+}
+
+void check_self_occlusion(CUdevice device, const std::filesystem::path& module)
+{
+    // 二つの面が同一メッシュ・同一配置に属する．手前の面で奥の面は完全に遮られる．
+    auto source = scene(true);
+    source.geometry.instances.pop_back();
+    rt::RenderSession shadows(device, module, source, options());
+    compare(render(shadows), reference_integral(0.5, 1.5));
+    auto settings = options();
+    settings.direct.shadows = false;
+    rt::RenderSession unshadowed(device, module, std::move(source), settings);
+    compare(render(unshadowed), reference_integral(0.5, 1.5) + reference_integral(1, 1));
+}
+
+void check_emission(CUdevice device, const std::filesystem::path& module)
+{
+    auto source = scene();
+    auto settings = options();
+    settings.direct.light_samples = 1;
+    settings.camera.pose.target = {0, 0, 1};
+    rt::RenderSession front(device, module, source, settings);
+    const auto le = render(front);
+    require(le.r == 3 && le.g == 2 && le.b == 1, "Visible front-side emission changed");
+    settings.camera.pose.position = {0, 0, 2};
+    rt::RenderSession back(device, module, source, settings);
+    const auto dark = render(back);
+    require(dark.r == 0 && dark.g == 0 && dark.b == 0, "One-sided emitter radiated from its back");
+    source.materials[1].two_sided_emission = true;
+    rt::RenderSession both(device, module, source, settings);
+    const auto reverse = render(both);
+    require(reverse.r == 3 && reverse.g == 2 && reverse.b == 1, "Two-sided emission was lost");
+    source.materials[1].two_sided_emission = false;
+    source.geometry.instances[1].object_to_world.linear(2, 2) = -1;
+    source.geometry.instances[1].object_to_world.translation.z = 2;
+    rt::RenderSession mirrored(device, module, source, settings);
+    const auto mirrored_le = render(mirrored);
+    require(mirrored_le.r == 3 && mirrored_le.g == 2 && mirrored_le.b == 1,
+        "Emission sidedness did not follow the inverse-transpose normal under reflection");
+
+    // カメラから直接見る場合に加え，受光点からサンプルする経路でも表裏を確認する．
+    rt::RenderSession reversed_light(device, module, source, options());
+    const auto unlit = render(reversed_light);
+    require(unlit.r == 0 && unlit.g == 0 && unlit.b == 0,
+        "Sampling a mirrored one-sided emitter illuminated its back side");
+    source.materials[1].two_sided_emission = true;
+    rt::RenderSession two_sided_light(device, module, std::move(source), options());
+    compare(render(two_sided_light), reference_integral(1, 1));
+}
+
+void check_rejection_and_empty_lights(CUdevice device, const std::filesystem::path& module)
+{
+    auto source = scene();
+    source.materials[1].emission = {};
+    rt::RenderSession no_lights(device, module, source, options());
+    const auto black = render(no_lights);
+    require(black.r == 0 && black.g == 0 && black.b == 0, "A scene without emission is not black");
+    require(no_lights.statistics().light_count == 0 && no_lights.statistics().light_table_bytes == 0,
+        "An empty light set allocated a device distribution");
+    source.materials[0].requires_override = true;
+    source.materials[0].import_diagnostic = "normal texture";
+    auto settings = options();
+    settings.visualization = rt::Visualization::mesh_id;
+    rt::RenderSession debug(device, module, std::move(source), settings);
+    bool rejected = false;
+    try { debug.set_visualization(rt::Visualization::direct_lighting); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected && debug.visualization() == rt::Visualization::mesh_id,
+        "Unsupported shading was silently approximated or changed the active mode");
+    require(debug.statistics().light_table_builds == 0, "Rejected shading allocated light tables");
+    static_cast<void>(render(debug));
+}
+} // namespace
+
+int main()
+{
+    try
+    {
+        cuda::initialize_driver();
+        const auto device = cuda::get_device(0);
+        const auto module = rt::module_path(u8"" RENDERER_MODULE_DIRECTORY);
+        check_lights(device, module);
+        check_self_occlusion(device, module);
+        check_emission(device, module);
+        check_rejection_and_empty_lights(device, module);
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

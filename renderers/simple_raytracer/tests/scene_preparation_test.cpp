@@ -1,0 +1,149 @@
+#include "../src/scene_preparation.hpp"
+
+#include <renderer/config_io/json_document.hpp>
+#include <renderer/scene_io/build_scene.hpp>
+
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+namespace
+{
+namespace rt = renderer::simple_raytracer;
+namespace scene = renderer::scene;
+
+void require(bool condition, const char* message)
+{
+    if (!condition) throw std::runtime_error(message);
+}
+
+template<class F>
+void rejects(F operation)
+{
+    try { operation(); }
+    catch (const std::invalid_argument&) { return; }
+    throw std::runtime_error("無効な直接照明または Scene が受理されました");
+}
+
+scene::Scene triangle()
+{
+    scene::Scene result;
+    result.geometry.meshes.push_back({
+        .positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, .triangles = {{0, 1, 2}}});
+    result.geometry.instances.push_back({.mesh_index = 0});
+    result.materials[0].name = "used";
+    return result;
+}
+
+void check_materials()
+{
+    auto source = triangle();
+    scene::Material unused;
+    unused.name = "unused";
+    unused.reflectance.x = (std::numeric_limits<float>::quiet_NaN)();
+    unused.requires_override = true;
+    source.materials.push_back(unused);
+    auto prepared = rt::detail::prepare_scene(source, rt::Visualization::direct_lighting);
+    require(!prepared.direct_lighting_unavailable_reason && prepared.lights.empty(),
+        "未使用材質の条件が，使用材質に波及しています");
+
+    // 説明文だけを編集しても，使用可否は変わらない．
+    source.materials[0].import_diagnostic = "元ファイルについての説明";
+    require(!rt::detail::prepare_scene(source, rt::Visualization::direct_lighting)
+        .direct_lighting_unavailable_reason, "診断文を判定状態として使っています");
+    source.materials[0].requires_override = true;
+    source.materials[0].import_diagnostic.clear();
+    prepared = rt::detail::prepare_scene(source, rt::Visualization::geometric_normal);
+    require(prepared.direct_lighting_unavailable_reason.has_value(),
+        "診断文が空でも，未対応材質の状態を保持する必要があります");
+    rejects([&] { static_cast<void>(rt::detail::prepare_scene(source, rt::Visualization::direct_lighting)); });
+
+    source = triangle();
+    source.materials[0].reflectance.x = 2;
+    prepared = rt::detail::prepare_scene(source, rt::Visualization::mesh_id);
+    require(prepared.direct_lighting_unavailable_reason.has_value(), "使用材質の反射率を検証していません");
+    rejects([&] { static_cast<void>(rt::detail::prepare_scene(source, rt::Visualization::direct_lighting)); });
+
+    source = triangle();
+    source.materials[0].emission.z = -1;
+    require(rt::detail::prepare_scene(source, rt::Visualization::mesh_id)
+        .direct_lighting_unavailable_reason.has_value(), "負の放射輝度を受理しています");
+    source = triangle();
+    source.geometry.instances[0].uses_vertex_colors = true;
+    require(rt::detail::prepare_scene(source, rt::Visualization::shading_normal)
+        .direct_lighting_unavailable_reason.has_value(), "未対応の頂点色を無視しています");
+    source = triangle();
+    source.materials[0].textures.push_back({"base_color", "albedo.png", 0});
+    require(rt::detail::prepare_scene(source, rt::Visualization::mesh_id)
+        .direct_lighting_unavailable_reason.has_value(), "未対応のテクスチャを無視しています");
+    source = triangle();
+    source.unimported_light_count = 1;
+    require(rt::detail::prepare_scene(source, rt::Visualization::mesh_id)
+        .direct_lighting_unavailable_reason.has_value(), "未取り込みの光源を無視しています");
+}
+
+void check_geometry_and_distribution()
+{
+    auto source = triangle();
+    source.geometry.meshes[0].triangles[0][2] = 3;
+    rejects([&] { static_cast<void>(rt::detail::prepare_scene(source, rt::Visualization::mesh_id)); });
+
+    source = triangle();
+    source.materials[0].emission = {1, 1, 1};
+    source.geometry.meshes[0].positions[2] = {0, 0, 0};
+    auto prepared = rt::detail::prepare_scene(source, rt::Visualization::mesh_id);
+    require(prepared.direct_lighting_unavailable_reason.has_value() && prepared.lights.empty(),
+        "退化光源の拒否を，形状表示でも fatal error にしています");
+    rejects([&] { static_cast<void>(rt::detail::prepare_scene(source, rt::Visualization::direct_lighting)); });
+
+    source = triangle();
+    source.materials[0].emission = {1, 1, 1};
+    source.geometry.instances[0].object_to_world.linear = cuda_render_math::mat3f{1e20f};
+    prepared = rt::detail::prepare_scene(source, rt::Visualization::mesh_id);
+    require(prepared.direct_lighting_unavailable_reason.has_value(),
+        "GPU の面積 PDF 範囲外の光源を使用可能として公開しています");
+    rejects([&] { static_cast<void>(rt::detail::prepare_scene(source, rt::Visualization::direct_lighting)); });
+}
+
+void check_shipped_scene(const std::filesystem::path& path)
+{
+    auto document = renderer::config_io::load_json_document(path);
+    auto settings = document.at("scene").get<renderer::scene_io::SceneSettings>();
+    renderer::scene_io::resolve_model_paths(settings, path.parent_path());
+    auto source = renderer::scene_io::build_scene(settings);
+    auto prepared = rt::detail::prepare_scene(source, rt::Visualization::direct_lighting);
+    require(source.geometry.meshes.size() == 3 && source.geometry.instances.size() == 5
+        && prepared.lights.size() == 2, "配布シーンの共有形状・配置・二つの光源が構築されません");
+
+    // 二つの配置は同じ mesh を使うが，一方だけ発光を無効にできる．
+    const auto first = prepared.lights[0].instance_index;
+    const auto second = prepared.lights[1].instance_index;
+    require(source.geometry.instances[first].mesh_index == source.geometry.instances[second].mesh_index,
+        "光源の配置間で geometry が共有されていません");
+    scene::Material dark;
+    dark.name = "explicit_off";
+    source.geometry.instances[second].material_index = static_cast<std::uint32_t>(source.materials.size());
+    source.materials.push_back(dark);
+    prepared = rt::detail::prepare_scene(source, rt::Visualization::direct_lighting);
+    require(prepared.lights.size() == 1 && source.geometry.meshes.size() == 3,
+        "配置ごとの材質変更が，他の配置または共有 geometry に波及しています");
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    try
+    {
+        require(argc == 2, "配布シーンのパスを指定してください");
+        check_materials();
+        check_geometry_and_distribution();
+        check_shipped_scene(std::filesystem::absolute(argv[1]).lexically_normal());
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

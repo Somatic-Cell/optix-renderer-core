@@ -37,15 +37,27 @@ int render_image(
         throw std::runtime_error("GPU module file not found; build simple raytracer cli or specify --modules DIRECTORY");
     }
 
-    const auto device = renderer::app_support::initialize_cli_device(config.device, module_directory, std::cout);
+    const auto device = renderer::app_support::initialize_cli_device(
+            config.device, 
+            module_directory, 
+            std::cout
+        );
+    
     rt::SessionOptions options;
-    options.extent = config.renderer.extent;
-    options.camera = config.camera;
-    options.model_path = config.scene.model_path;
+    
+    options.extent      = config.renderer.extent;
+    options.camera      = config.camera;
     options.visualization = config.renderer.visualization;
+    options.direct      = config.renderer.direct;
     options.frame_slots = 1;
     options.optix_validation = config.device.optix_validation;
-    rt::RenderSession session(device, scene_module, options);
+    
+    rt::RenderSession session(
+        device, 
+        scene_module, 
+        rt::build_render_scene(config.scene),
+        options
+    );
 
     renderer::app_support::render_cli_image(session, output_module, config.output, std::cout);
     return EXIT_SUCCESS;

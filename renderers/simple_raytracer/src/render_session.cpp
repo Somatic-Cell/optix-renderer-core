@@ -2,12 +2,15 @@
 #include <renderer/gpu/render_session_resources.hpp>
 #include <renderer/optix_backend/device_context.hpp>
 #include <renderer/optix_backend/error.hpp>
-#include <renderer/mesh_io/load_triangle_scene.hpp>
+#include <renderer/optix_scene/surface_tables.hpp>
+#include <renderer/optix_scene/mesh_light_tables.hpp>
 #include <renderer/optix_scene/triangle_scene.hpp>
 #include <renderer/optix_backend/triangle_shader_binding_table.hpp>
 #include "launch_params.hpp"
+#include "scene_preparation.hpp"
 
 #include <cuda_driver_wrapper/read_binary_file.hpp>
+#include <cuda_driver_wrapper/context.hpp>
 
 #include <optix_stubs.h>
 
@@ -15,6 +18,7 @@
 #include <cstring>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -26,16 +30,26 @@ namespace {
 static_assert(std::is_trivially_copyable_v<LaunchParams>);
 static_assert(std::is_standard_layout_v<LaunchParams>);
 
-scene::TriangleScene sample_scene()
+void validate_visualization(Visualization mode)
 {
-    scene::TriangleMesh triangle{
-        .positions = {{-0.75f, -0.65f, 0.0f}, {0.75f, -0.65f, 0.0f}, {0.0f, 0.75f, 0.0f}},
-        .triangles = {{0, 1, 2}}
-    };
-    scene::TriangleScene scene;
-    scene.meshes.push_back(std::move(triangle));
-    scene.instances.push_back({.mesh_index = 0});
-    return scene;
+    switch (mode)
+    {
+    case Visualization::mesh_id:
+    case Visualization::geometric_normal:
+    case Visualization::instance_id:
+    case Visualization::material_id:
+    case Visualization::shading_normal:
+    case Visualization::direct_lighting:
+        return;
+    }
+    throw std::invalid_argument("Unknown visualization mode");
+}
+
+SessionOptions checked_options(SessionOptions options)
+{
+    validate_visualization(options.visualization);
+    validate_direct_lighting(options.direct);
+    return options;
 }
 
 } // namespace
@@ -43,6 +57,7 @@ scene::TriangleScene sample_scene()
 struct RenderSession::Impl
 {
     SessionOptions                              options_;
+    detail::ScenePreparation                     preparation_;
     gpu::RenderSessionResources                 resources_;
     camera::Camera                              camera_;
     
@@ -51,14 +66,20 @@ struct RenderSession::Impl
 
     std::optional<optix_scene::TriangleScene>     scene_;
     optix_backend::TriangleShaderBindingTable      sbt_;
+    optix_scene::SurfaceTables                    surfaces_;
+    optix_scene::MeshLightTables                  lights_;
+    bool                                        lights_ready_ = false;
+    bool                                        light_setup_failed_ = false;
     SessionStatistics                           statistics_{};
 
     Impl(
         CUdevice device,
         const std::filesystem::path& module,
+        scene::Scene source,
         SessionOptions options,
         const Report& report
-    ) : options_(std::move(options)),
+    ) : options_(checked_options(std::move(options))),
+        preparation_(detail::prepare_scene(source, options_.visualization)),
         resources_(device, options_.extent, options_.frame_slots, sizeof(LaunchParams), options_.diagnose_unwritten_pixels),
         camera_(camera::prepare_camera(options_.camera, options_.extent)),
         optix_(resources_.context(), options_.optix_validation) 
@@ -74,23 +95,23 @@ struct RenderSession::Impl
                 optix_,
                 std::span<const char>(cuda::read_binary_file(module)),
                 optix_backend::TrianglePipelinePrograms{.raygen = "__raygen__camera", .miss = "__miss__background",
-                    .closest_hit = "__closesthit__triangle", .payload_values = 3}
+                    .closest_hit = "__closesthit__triangle", .any_hit = "__anyhit__shadow", .payload_values = 10}
             );
 
             ++statistics_.pipeline_builds;
 
-            if (report && options_.model_path)
-                report("Loading triangle meshes...");
-            scene_.emplace(options_.model_path ? mesh_io::load_triangle_scene(*options_.model_path) : sample_scene(),
-                optix_, resources_.stream());
+            scene_.emplace(source.geometry, optix_, resources_.stream());
             ++statistics_.geometry_uploads;
             statistics_.gas_builds += scene_->meshes().size();
             ++statistics_.ias_builds;
             const auto meshes = scene_->meshes();
             sbt_.upload(*pipeline_, resources_.stream(), meshes.size(), [meshes](std::size_t i) {
-                return MeshHitData{meshes[i].geometric_normals, static_cast<std::uint32_t>(i)};
+                return MeshHitData{meshes[i]};
             });
             ++statistics_.sbt_uploads;
+            surfaces_.upload(source, meshes, resources_.stream());
+            if (options_.visualization == Visualization::direct_lighting)
+                ensure_direct_lighting();
 
             if (report)
             {
@@ -101,18 +122,66 @@ struct RenderSession::Impl
 
     ~Impl() noexcept { resources_.drain_noexcept(); }
 
+    void require_usable() const
+    {
+        resources_.require_usable();
+        if (light_setup_failed_)
+            throw std::logic_error("Light table upload failed; reconstruct the render session");
+    }
+
+    void ensure_direct_lighting()
+    {
+        if (lights_ready_) return;
+        if (preparation_.direct_lighting_unavailable_reason)
+            throw std::invalid_argument(*preparation_.direct_lighting_unavailable_reason);
+        try
+        {
+            cuda::ScopedCurrentContext current(resources_.context());
+            lights_.upload(preparation_.lights, resources_.stream());
+            // 初めて使うときだけ転送を待つ．以降は同じ表を各フレームで参照する．
+            cuda::synchronize_stream(resources_.stream());
+            lights_.release_upload();
+            current.restore();
+        }
+        catch (...)
+        {
+            light_setup_failed_ = true;
+            // 転送途中の pinned メモリを，投入済み処理より先に破棄しない．
+            try { cuda::synchronize_stream(resources_.stream()); } catch (...) {}
+            throw;
+        }
+        lights_ready_ = true;
+        ++statistics_.light_table_builds;
+        statistics_.light_count = preparation_.lights.size();
+        statistics_.light_table_bytes = lights_.size_bytes();
+        // 転送完了後は，CPU の分布表も保持しない．
+        std::vector<emitter::PreparedMeshLight>().swap(preparation_.lights);
+    }
+
+    void set_visualization(Visualization mode)
+    {
+        require_usable();
+        validate_visualization(mode);
+        if (mode == options_.visualization) return;
+        if (mode == Visualization::direct_lighting) ensure_direct_lighting();
+        options_.visualization = mode;
+        resources_.invalidate_parameters();
+    }
+
     task_execution::MaintenanceStatus collect()
     {
+        require_usable();
         return resources_.collect([&]
         {
             scene_->release_build_inputs();
             sbt_.release_upload();
+            surfaces_.release_upload();
         });
     }
 
     void set_camera(const camera::Settings& settings)
     {
-        resources_.require_usable();
+        require_usable();
         const auto prepared_ = camera::prepare_camera(settings, options_.extent);
         options_.camera = settings;
         camera_ = prepared_;
@@ -126,7 +195,8 @@ struct RenderSession::Impl
             [this](gpu::DeviceRGB32fImageView image, std::span<std::byte> storage)
             {
                 const LaunchParams parameters{reinterpret_cast<RGB32f*>(image.memory.data),
-                    image.width, image.height, scene_->handle(), camera_, options_.visualization};
+                    image.width, image.height, scene_->handle(), camera_, options_.visualization,
+                    surfaces_.view(), lights_.view(), options_.direct};
                 std::memcpy(storage.data(), &parameters, sizeof(parameters));
             },
             [this](cuda::ConstDeviceMemoryView parameters)
@@ -159,11 +229,12 @@ std::filesystem::path module_path(const std::filesystem::path& module_directory)
 }
 
 RenderSession::RenderSession(
-        CUdevice                        device, 
-        const std::filesystem::path&    module,
-        const SessionOptions&           options,
-        Report                          report
-) : impl_(std::make_unique<Impl>(device, module, options, report))
+    CUdevice device,
+    const std::filesystem::path& module,
+    scene::Scene source,
+    const SessionOptions& options,
+    Report report
+) : impl_(std::make_unique<Impl>(device, module, std::move(source), options, report))
 {}
 
 RenderSession::~RenderSession() noexcept = default;
@@ -175,15 +246,17 @@ void RenderSession::set_camera(const camera::Settings& settings)
 
 void RenderSession::set_visualization(Visualization mode)
 {
-    impl_->resources_.require_usable();
-    if (impl_->options_.visualization == mode) return;
-    impl_->options_.visualization = mode;
-    impl_->resources_.invalidate_parameters();
+    impl_->set_visualization(mode);
 }
 
 Visualization RenderSession::visualization() const noexcept
 {
     return impl_->options_.visualization;
+}
+
+const std::optional<std::string>& RenderSession::direct_lighting_unavailable_reason() const noexcept
+{
+    return impl_->preparation_.direct_lighting_unavailable_reason;
 }
 
 bool RenderSession::try_advance() 

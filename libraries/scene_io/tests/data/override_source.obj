@@ -1,0 +1,7 @@
+mtllib override_source.mtl
+o triangle
+v 0 0 0
+v 1 0 0
+v 0 1 0
+usemtl surface
+f 1 2 3

@@ -1,0 +1,22 @@
+newmtl mirror
+Kd 0.1 0.1 0.1
+Ks 0 0 0
+illum 5
+
+newmtl transparent
+Kd 0.3 0.3 0.3
+Ks 0 0 0
+d 0.5
+illum 1
+
+newmtl specular
+Kd 0.3 0.3 0.3
+Ks 0.5 0.5 0.5
+Ns 10
+illum 2
+
+newmtl diffuse
+Kd 0.3 0.3 0.3
+Ks 0.5 0.5 0.5
+Ns 10
+illum 1
