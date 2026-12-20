@@ -22,3 +22,12 @@
 [submodule "ext/cuda_sampling"]
 	path = ext/cuda_sampling
 	url = https://github.com/Somatic-Cell/cuda-sampling
+[submodule "ext/stb"]
+	path = ext/stb
+	url = https://github.com/nothings/stb.git
+[submodule "ext/tinyddsloader"]
+	path = ext/tinyddsloader
+	url = https://github.com/benikabocha/tinyddsloader.git
+[submodule "ext/openexr"]
+	path = ext/openexr
+	url = https://github.com/AcademySoftwareFoundation/openexr.git
