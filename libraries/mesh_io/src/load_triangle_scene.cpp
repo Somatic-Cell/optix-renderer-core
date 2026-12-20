@@ -323,6 +323,9 @@ scene::Material read_material(
         mark_unsupported(material, "transparency");
     }
 
+    // Assimp は glTF の同じ画像を BASE_COLOR と DIFFUSE の両方に登録する
+    const auto base_color_type = source.GetTextureCount(aiTextureType_BASE_COLOR) != 0
+        ? aiTextureType_BASE_COLOR : aiTextureType_DIFFUSE;
     for (unsigned int type_index = 1; type_index <= AI_TEXTURE_TYPE_MAX; ++type_index)
     {
         const auto type = static_cast<aiTextureType>(type_index);
@@ -330,12 +333,19 @@ scene::Material read_material(
         {
             aiString texture;
             unsigned int uv_set = 0;
-            if (source.GetTexture(type, i, &texture, nullptr, &uv_set) != AI_SUCCESS)
+            aiTextureMapping mapping = aiTextureMapping_UV;
+            aiTextureMapMode wrap[3]{aiTextureMapMode_Wrap, aiTextureMapMode_Wrap, aiTextureMapMode_Wrap};
+            if (source.GetTexture(type, i, &texture, &mapping, &uv_set, nullptr, nullptr, wrap) != AI_SUCCESS)
             {
                 throw std::runtime_error("Cannot read a material texture reference");
             }
 
-            material.textures.push_back({aiTextureTypeToString(type), texture.C_Str(), uv_set});
+            aiUVTransform transform;
+            const bool repeat_uv = mapping == aiTextureMapping_UV
+                && wrap[0] == aiTextureMapMode_Wrap && wrap[1] == aiTextureMapMode_Wrap
+                && source.Get(AI_MATKEY_UVTRANSFORM(type, i), transform) != AI_SUCCESS;
+            material.textures.push_back({aiTextureTypeToString(type), texture.C_Str(), uv_set,
+                type == base_color_type, repeat_uv});
         }
     }
 

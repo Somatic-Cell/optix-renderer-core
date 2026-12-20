@@ -5,6 +5,7 @@
 #include <cuda_render_math/cuda_vector_interop.hpp>
 #include <cuda_sampling/random/pcg32.hpp>
 #include <optix.h>
+#include <cuda_runtime.h>
 
 #include <cfloat>
 
@@ -98,21 +99,39 @@ __device__ vec3f light_position(
     return {component(0, t.translation.x), component(1, t.translation.y), component(2, t.translation.z)};
 }
 
+// 重心座標で補間した UV0 を使う．Assimp の V 軸と画像の行順をここで一度だけ合わせる
+__device__ vec3f surface_reflectance(const optix_scene::InstanceData& instance,
+    unsigned int primitive, float2 bary)
+{
+    const auto& tables = params.surfaces;
+    const auto factor = tables.materials[instance.material_index].reflectance;
+    if (!tables.base_color_textures) return factor;
+    const auto handle = tables.base_color_textures[instance.material_index];
+    if (!handle) return factor;
+
+    const auto* face = tables.meshes[instance.mesh_index].vertex_indices + 3ull * primitive;
+    const auto* coords = tables.texcoords[instance.mesh_index];
+    const auto uv = coords[face[0]] * (1.0f - bary.x - bary.y)
+        + coords[face[1]] * bary.x + coords[face[2]] * bary.y;
+    // このプレビューは LOD 0 を使用する．sRGB の復号はサンプラが行う
+    const auto color = tex2DLod<float4>(static_cast<cudaTextureObject_t>(handle), uv.x, 1.0f - uv.y, 0.0f);
+    return cwise_mul(factor, vec3f{color.x, color.y, color.z});
+}
+
 __device__ vec3f direct_lighting_at(
     const interaction::SurfaceInteraction& surface,
     vec3f wo,
     TriangleId source,
+    float2 bary,
     float normal_offset,
     std::uint64_t pixel_index
 )
 {
     if (params.lights.count == 0) return {};
 
-    const auto material_id =
-        params.surfaces.instances[source.instance].material_index;
-
-    const bsdf::Lambert material{
-        params.surfaces.materials[material_id].reflectance};
+    // 同じ交点の全光源サンプルで反射率を共有する．
+    const auto& receiver = params.surfaces.instances[source.instance];
+    const bsdf::Lambert material{surface_reflectance(receiver, source.primitive, bary)};
 
     const float cos_o = dot(surface.shading_normal, wo);
 
@@ -244,6 +263,8 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
     if (params.visualization == Visualization::instance_id) return id_color(hit.instance);
     if (params.visualization == Visualization::material_id) return id_color(instance.material_index);
 
+    // optixInvoke の前に hit object から取得し，payload の数を増やさない
+    const auto bary = optixHitObjectGetTriangleBarycentrics();
     unsigned int px{}, py{}, pz{}, gx{}, gy{}, gz{}, nx{}, ny{}, nz{}, offset{};
     optixInvoke(px, py, pz, gx, gy, gz, nx, ny, nz, offset);
     const vec3f ng{__uint_as_float(gx), __uint_as_float(gy), __uint_as_float(gz)};
@@ -254,7 +275,7 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
         {__uint_as_float(px), __uint_as_float(py), __uint_as_float(pz)}, ng, ns};
     const auto le = params.surfaces.materials[instance.material_index].emission.eval(ng, -ray.direction);
     // 発光する表面も，同じ材質に設定された反射率で直接照明を反射する．
-    return le + direct_lighting_at(surface, -ray.direction, hit, __uint_as_float(offset), pixel_index);
+    return le + direct_lighting_at(surface, -ray.direction, hit, bary, __uint_as_float(offset), pixel_index);
 }
 } // namespace
 

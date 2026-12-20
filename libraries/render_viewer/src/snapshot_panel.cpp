@@ -75,4 +75,3 @@ std::optional<std::filesystem::path> SnapshotPanel::draw(bool can_save)
     return utf8_path(folder_) / name;
 }
 } // namespace renderer::render_viewer
-

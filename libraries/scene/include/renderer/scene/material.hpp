@@ -15,6 +15,8 @@ struct TextureReference
     std::string semantic;
     std::string source;
     std::uint32_t uv_set{};
+    bool is_base_color = false;
+    bool uses_untransformed_repeat_uv = true;
 };
 
 struct Material
@@ -29,6 +31,9 @@ struct Material
     
     std::vector<TextureReference> textures;
     std::filesystem::path source_file{};
+
+    // Lambert へ明示的に変換した材質の反射率マップ．空なら定数の reflectance のみを使う
+    std::filesystem::path base_color_texture{};
 };
 
 } // namespace renderer::scene

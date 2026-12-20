@@ -261,6 +261,38 @@ void check_vertex_color_override()
     }
 }
 
+void check_base_color_preview()
+{
+    auto settings = Json::parse(R"({
+        "models": [{"id": "m", "path": "materials.obj"}],
+        "materials": [{"id": "fixed"}],
+        "instances": [
+            {"id": "original", "model": "m"},
+            {"id": "preview", "model": "m", "material_mode": "opaque_base_color_lambert",
+             "material_overrides": {"matte": "fixed"}}
+        ]
+    })").get<scene_io::SceneSettings>();
+    require(Json(settings)["instances"][1]["material_mode"] == "opaque_base_color_lambert",
+        "プレビュー指定が保存されません");
+    scene_io::resolve_model_paths(settings, mesh_data_directory);
+    const auto scene = scene_io::build_scene(settings);
+    bool textured = false, replaced = false, original = false;
+    for (const auto& instance : scene.geometry.instances)
+    {
+        const auto& m = scene.materials.at(instance.material_index);
+        if (instance.name.starts_with("original/"))
+        {
+            if (m.name == "textured") original = m.requires_override && !m.textures.empty();
+            continue;
+        }
+        if (m.name == "fixed") replaced = true;
+        if (m.name == "textured")
+            textured = m.base_color_texture == (mesh_data_directory / "checker.png").lexically_normal()
+                && !m.requires_override && m.textures.empty() && std::abs(m.reflectance.x - 0.7f) < 1e-6f;
+    }
+    require(textured && replaced && original, "基底色の変換，個別の上書き，元材質の保持を確認できません");
+}
+
 void check_external_scene()
 {
     const auto path = data_directory / "scene.json";
@@ -284,6 +316,7 @@ int main()
         check_external_scene();
         check_override_before_shading_validation();
         check_vertex_color_override();
+        check_base_color_preview();
     }
     catch (const std::exception& error)
     {

@@ -104,6 +104,11 @@ struct ModelCodec
     }
 };
 
+constexpr std::array<std::pair<std::string_view, MaterialMode>, 2> material_modes{{
+    {"imported", MaterialMode::imported},
+    {"opaque_base_color_lambert", MaterialMode::opaque_base_color_lambert}
+}};
+
 struct InstanceCodec
 {
     void read(const nlohmann::json& document, ModelInstance& value) const
@@ -112,6 +117,7 @@ struct InstanceCodec
         fields.required("id", value.id);
         fields.required("model", value.model);
         fields.field("material_overrides", value.material_overrides);
+        fields.field("material_mode", value.material_mode, config_io::JsonEnumCodec{material_modes});
 
         vec3f translation{}, scale{1.0f};
         fields.field("translation", translation, config_io::JsonVector3Codec{});
@@ -138,6 +144,8 @@ struct InstanceCodec
         fields.field("transform", value.object_to_world, TransformCodec{});
         if (!value.material_overrides.empty())
             fields.field("material_overrides", value.material_overrides);
+        if (value.material_mode != MaterialMode::imported)
+            fields.field("material_mode", value.material_mode, config_io::JsonEnumCodec{material_modes});
         return fields.take();
     }
 };
@@ -205,7 +213,8 @@ void validate_scene_settings(const SceneSettings& value)
             throw std::invalid_argument(prefix + ".id: duplicate material '" + material.id + "'");
         validate_color(material.material.reflectance, true, prefix + ".reflectance");
         validate_color(material.material.emission, false, prefix + ".emission");
-        if (material.material.requires_override || !material.material.textures.empty())
+        if (material.material.requires_override || !material.material.textures.empty()
+            || !material.material.base_color_texture.empty())
             throw std::invalid_argument(prefix + ": scene overrides must be constant Lambert materials");
     }
     for (std::size_t i = 0; i < value.instances.size(); ++i)

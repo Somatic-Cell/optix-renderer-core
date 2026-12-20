@@ -18,6 +18,12 @@ struct ModelSource
     std::filesystem::path path;
 };
 
+enum class MaterialMode
+{
+    imported,
+    opaque_base_color_lambert
+};
+
 // 一つのファイル内のノードをまとめて配置する
 struct ModelInstance
 {
@@ -27,6 +33,8 @@ struct ModelInstance
     
     // ファイル内の材質名と，このシーンで宣言した材質 ID との対応関係
     std::map<std::string, std::string, std::less<>> material_overrides;
+    // 名前で上書きしなかった材質にだけ適用する
+    MaterialMode material_mode = MaterialMode::imported;
 };
 
 struct NamedMaterial

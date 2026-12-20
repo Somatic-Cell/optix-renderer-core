@@ -41,6 +41,28 @@ void check_append(std::size_t count, std::size_t additional)
     }
 }
 
+// プレビュー専用．元の PBR，発光，アルファを引き継がず，基底色だけを拡散反射率に使う．
+scene::Material opaque_base_color_lambert(const scene::Material& source)
+{
+    scene::Material result;
+    result.name = source.name;
+    result.reflectance = source.reflectance;
+    result.source_file = source.source_file;
+    for (const auto& texture : source.textures)
+    {
+        if (!texture.is_base_color) continue;
+        const auto& file = texture.source;
+        if (file.empty() || file.starts_with('*') || file.starts_with("data:")
+            || file.find("://") != std::string::npos)
+            throw std::invalid_argument("opaque_base_color_lambert requires an external image file");
+        if (!result.base_color_texture.empty() || texture.uv_set != 0 || !texture.uses_untransformed_repeat_uv)
+            throw std::invalid_argument("Base color requires a single repeat texture on untransformed UV0: " + file);
+        const std::filesystem::path path(std::u8string(file.begin(), file.end()));
+        result.base_color_texture = (source.source_file.parent_path() / path).lexically_normal();
+    }
+    return result;
+}
+
 LoadedModel append_model(
     scene::Scene& output, 
     scene::Scene source
@@ -112,6 +134,8 @@ scene::Scene build_scene(const SceneSettings& settings)
 
     // 読み込み条件はこの段階では共通．同じ正規化パスは一度だけ読む
     std::map<std::filesystem::path, LoadedModel> loaded_models;
+    // 同じ元材質の変換結果を全配置で共有する．元材質は通常の配置用にそのまま残す．
+    std::map<std::uint32_t, std::uint32_t> lambert_materials;
     for (const auto& placement : settings.instances)
     {
         const auto& path = model_paths.at(placement.model);
@@ -156,13 +180,28 @@ scene::Scene build_scene(const SceneSettings& settings)
         for (const auto& source : model.instances)
         {
             auto instance = source;
-            instance.mesh_index         += model.mesh_offset;
-            const auto replacement      = replacements.find(source.material_index);
-            instance.material_index     = replacement == replacements.end()
-                ? source.material_index + model.material_offset : replacement->second;
-            
-            if (replacement != replacements.end()) 
+            instance.mesh_index += model.mesh_offset;
+            instance.material_index += model.material_offset;
+            const auto replacement = replacements.find(source.material_index);
+            if (replacement != replacements.end())
             {
+                instance.material_index = replacement->second;
+                instance.uses_vertex_colors = false;
+            }
+            else if (placement.material_mode == MaterialMode::opaque_base_color_lambert)
+            {
+                const auto [entry, inserted] = lambert_materials.try_emplace(instance.material_index);
+                if (inserted)
+                {
+                    check_append(result.materials.size(), 1);
+                    entry->second = index32(result.materials.size());
+                    result.materials.push_back(opaque_base_color_lambert(result.materials[instance.material_index]));
+                }
+                instance.material_index = entry->second;
+                if (!result.materials[instance.material_index].base_color_texture.empty()
+                    && result.geometry.meshes[instance.mesh_index].texcoords.empty())
+                    throw std::invalid_argument("Instance '" + placement.id + "/" + source.name
+                        + "' has a base color texture but no UV0");
                 instance.uses_vertex_colors = false;
             }
 

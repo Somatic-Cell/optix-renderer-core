@@ -28,5 +28,9 @@ struct SurfaceTablesView
     const TriangleMeshView*     meshes{};
     const InstanceData*         instances{};
     const MaterialData*         materials{};
+
+    // テクスチャを使う配置がなければ両方とも nullptr．SBT のレコードには格納しない
+    const std::uint64_t*                  base_color_textures{}; // 材質ごとの CUtexObject．0 は定数
+    const cuda_render_math::vec2f* const* texcoords{};           // メッシュごとの UV0
 };
 } // namespace renderer::optix_scene
