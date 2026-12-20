@@ -2,6 +2,7 @@
 #include <renderer/optix_scene/triangle_hit.cuh>
 #include <renderer/optix_scene/material_sampling.cuh>
 #include <renderer/bsdf/lambert.hpp>
+#include <renderer/sampling/geometry.hpp>
 #include <renderer/interaction/surface_interaction.hpp>
 #include <cuda_render_math/cuda_vector_interop.hpp>
 #include <cuda_sampling/random/pcg32.hpp>
@@ -76,10 +77,9 @@ __device__ vec3f light_position(
     const auto p1 = mesh.positions[face[1]];
     const auto p2 = mesh.positions[face[2]];
 
-    const float r = sqrtf(u.x);
-
-    const float b1 = (1.0f - u.y) * r;
-    const float b2 = u.y * r;
+    const auto bary = sampling::sample_uniform_triangle(u);
+    const float b1 = bary.y;
+    const float b2 = bary.z;
 
     const auto e1 = p1 - p0;
     const auto e2 = p2 - p0;

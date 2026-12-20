@@ -35,6 +35,7 @@ target_link_libraries(renderer_simple_raytracer_module PRIVATE
     "$<COMPILE_ONLY:renderer::camera>"
     "$<COMPILE_ONLY:renderer::optix_scene>"
     renderer::bsdf
+    renderer::sampling
     renderer::emitter
     renderer::interaction
     cuda_sampling::cuda_sampling
