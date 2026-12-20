@@ -18,6 +18,7 @@ private:
     bool open_requested_ = false;
     char folder_[1024] = "output/snapshots";
     char filename_[256] = {};
+    int format_ = 0;
 };
 
 } // namespace renderer::render_viewer

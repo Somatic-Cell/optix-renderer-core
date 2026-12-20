@@ -19,6 +19,7 @@ add_library(renderer_image_io STATIC
     src/stb_reader.cpp
     src/dds_reader.cpp
     src/exr_reader.cpp
+    src/exr_writer.cpp
 )
 add_library(renderer::image_io ALIAS renderer_image_io)
 renderer_configure_host(renderer_image_io)
@@ -37,3 +38,4 @@ target_link_libraries(renderer_image_io
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
+

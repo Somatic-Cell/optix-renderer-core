@@ -11,7 +11,8 @@ namespace renderer::image_export
 
 // 出力画像のフォーマット
 enum class ImageFileFormat {
-    png
+    png,
+    exr
 };
 
 struct ExportSettings
@@ -38,5 +39,7 @@ void write_export_image(
     const ExportSettings& settings,
     HostRGB8ImageView image
 );
+
+void write_export_image(const ExportSettings& settings, HostRGB32fImageView image);
 
 } // namespace renderer::image_export

@@ -14,7 +14,8 @@ namespace
 using Json = nlohmann::json;
 
 constexpr std::array output_formats{
-    std::pair{std::string_view{"png"}, image_export::ImageFileFormat::png}
+    std::pair{std::string_view{"png"}, image_export::ImageFileFormat::png},
+    std::pair{std::string_view{"exr"}, image_export::ImageFileFormat::exr}
 };
 constexpr std::array tone_mappings{
     std::pair{std::string_view{"clip"}, image_processing::ToneMapping::clip}

@@ -425,6 +425,20 @@ int main(int argc, char** argv)
             require(Json(previous) == canonical, "無効なシーンで以前の設定が変更されました");
         });
 
+        test("線形 EXR 出力形式を保持する", []
+        {
+            auto document = defaults();
+            document["output"]["format"] = "exr";
+            document["output"]["path"] = "linear.exr";
+            const auto config = document.get<RenderConfig>();
+            require(config.output.format == renderer::image_export::ImageFileFormat::exr,
+                "EXR format was not read");
+            require(Json(config)["output"]["format"] == "exr",
+                "EXR format was not preserved when written");
+            document["output"]["format"] = "unsupported";
+            rejects([&] { static_cast<void>(document.get<RenderConfig>()); }, "format");
+        });
+
         test("シーンを省略したときは外部モデルを使用しない", []
         {
             RenderConfig config;
