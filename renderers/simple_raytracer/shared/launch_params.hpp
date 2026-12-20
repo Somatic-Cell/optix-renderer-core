@@ -12,11 +12,15 @@
 namespace renderer::simple_raytracer
 {
 
-// メッシュに対応する hitgroup の SBT レコードに格納する
-struct MeshHitData
+// 各 GAS の SBT インデックスは 0．配置の先頭オフセットとレイ種別の和で選択する．
+namespace sbt
 {
-    optix_scene::TriangleMeshView mesh;
-};
+inline constexpr unsigned int camera = 0;
+inline constexpr unsigned int shadow = 1;
+inline constexpr unsigned int ray_count = 2;
+inline constexpr unsigned int opaque = 0;
+inline constexpr unsigned int masked = ray_count;
+} // namespace sbt
 
 struct LaunchParams
 {

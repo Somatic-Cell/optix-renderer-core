@@ -84,6 +84,27 @@ void check_materials()
         .direct_lighting_unavailable_reason.has_value(), "未取り込みの光源を無視しています");
 }
 
+void check_alpha_mask()
+{
+    auto source = triangle();
+    auto& material = source.materials[0];
+    material.alpha_mode = scene::AlphaMode::mask;
+    material.alpha = 0.5f;
+    const auto prepare = [&] { return rt::detail::prepare_scene(source, rt::Visualization::direct_lighting); };
+    require(!prepare().direct_lighting_unavailable_reason, "定数マスクに UV を要求しています");
+    material.alpha_cutoff = (std::numeric_limits<float>::quiet_NaN)();
+    rejects(prepare);
+    material.alpha_cutoff = 0.5f;
+    material.alpha = -1;
+    rejects(prepare);
+    material.alpha = 1;
+    material.emission.x = 1;
+    rejects(prepare);
+    material.emission.x = 0;
+    material.alpha_mode = scene::AlphaMode::blend;
+    rejects(prepare);
+}
+
 void check_geometry_and_distribution()
 {
     auto source = triangle();
@@ -138,6 +159,7 @@ int main(int argc, char** argv)
     {
         require(argc == 2, "配布シーンのパスを指定してください");
         check_materials();
+        check_alpha_mask();
         check_geometry_and_distribution();
         check_shipped_scene(std::filesystem::absolute(argv[1]).lexically_normal());
     }

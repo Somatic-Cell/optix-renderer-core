@@ -20,6 +20,7 @@ namespace
 using namespace cuda_render_math;
 using namespace renderer;
 using simple_raytracer::Visualization;
+namespace sbt = simple_raytracer::sbt;
 
 struct TriangleId
 {
@@ -54,7 +55,7 @@ __device__ bool visible(
         0.0f, 
         OptixVisibilityMask(255), 
         OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
-        0, 1, 0, 
+        sbt::shadow, sbt::ray_count, 0,
         source.instance, source.primitive, 
         destination.instance, destination.primitive
     );
@@ -249,7 +250,8 @@ __device__ vec3f direct_lighting_at(
 __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
 {
     optixTraverse(params.traversable, cuda_interop::to_cuda(ray.origin), cuda_interop::to_cuda(ray.direction),
-        0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_DISABLE_ANYHIT, 0, 1, 0);
+        0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE,
+        sbt::camera, sbt::ray_count, 0);
     if (!optixHitObjectIsHit())
         return params.visualization == Visualization::direct_lighting ? vec3f{} : vec3f{0.02f, 0.03f, 0.05f};
     // 将来の SER はここで行う．重心座標や材質データは並べ替え後に取得する．
@@ -296,7 +298,8 @@ extern "C" __global__ void __miss__background() {}
 extern "C" __global__ void __closesthit__triangle()
 {
     using namespace cuda_render_math;
-    const auto& mesh = reinterpret_cast<const renderer::simple_raytracer::MeshHitData*>(optixGetSbtDataPointer())->mesh;
+    const auto& instance = params.surfaces.instances[optixGetInstanceId()];
+    const auto& mesh = params.surfaces.meshes[instance.mesh_index];
     const auto primitive = optixGetPrimitiveIndex();
     const auto* face = mesh.vertex_indices + 3ull * primitive;
     const auto hit = renderer::optix_scene::device::triangle_hit(mesh.positions[face[0]],
@@ -324,12 +327,36 @@ extern "C" __global__ void __closesthit__triangle()
     optixSetPayload_9(__float_as_uint(hit.normal_offset));
 }
 
-extern "C" __global__ void __anyhit__shadow()
+namespace
+{
+__device__ bool shadow_endpoint()
 {
     const auto instance = optixGetInstanceId();
     const auto primitive = optixGetPrimitiveIndex();
     // 両端の三角形だけを除外する．同じ発光メッシュの別の面は遮蔽物になる．
-    if ((instance == optixGetPayload_0() && primitive == optixGetPayload_1())
-        || (instance == optixGetPayload_2() && primitive == optixGetPayload_3()))
-        optixIgnoreIntersection();
+    return (instance == optixGetPayload_0() && primitive == optixGetPayload_1())
+        || (instance == optixGetPayload_2() && primitive == optixGetPayload_3());
+}
+
+__device__ bool passes_alpha_mask()
+{
+    const auto& tables = params.surfaces;
+    return optix_scene::device::passes_alpha_mask(tables, tables.instances[optixGetInstanceId()],
+        optixGetPrimitiveIndex(), optixGetTriangleBarycentrics(), 0.0f);
+}
+} // namespace
+
+extern "C" __global__ void __anyhit__masked_camera()
+{
+    if (!passes_alpha_mask()) optixIgnoreIntersection();
+}
+
+extern "C" __global__ void __anyhit__shadow()
+{
+    if (shadow_endpoint()) optixIgnoreIntersection();
+}
+
+extern "C" __global__ void __anyhit__masked_shadow()
+{
+    if (shadow_endpoint() || !passes_alpha_mask()) optixIgnoreIntersection();
 }

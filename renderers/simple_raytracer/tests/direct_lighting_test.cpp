@@ -4,6 +4,7 @@
 #include <cuda_driver_wrapper/event.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <numbers>
 #include <span>
@@ -152,6 +153,46 @@ void check_self_occlusion(CUdevice device, const std::filesystem::path& module)
     compare(render(unshadowed), reference_integral(0.5, 1.5) + reference_integral(1, 1));
 }
 
+void check_alpha_mask(CUdevice device, const std::filesystem::path& module,
+    const std::filesystem::path& image)
+{
+    // 発光面と同じメッシュの非発光インスタンスを，受光面と光源の中間に置く．
+    auto source = scene();
+    source.geometry.instances[2].object_to_world.translation = {0, 0, -0.5f};
+    source.geometry.meshes[1].texcoords = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    auto& panel = source.materials[2];
+    panel.base_color_texture = image;
+
+    const auto check = [&](bool transparent)
+    {
+        auto settings = options();
+        rt::RenderSession session(device, module, source, settings);
+        const auto reflected = render(session);
+        if (transparent) compare(reflected, reference_integral(1, 1));
+        else require(reflected.r == 0 && reflected.g == 0 && reflected.b == 0,
+            "A shadow ray passed through the blocking panel");
+
+        // 同じ遮蔽面をカメラから直接見る．
+        settings.camera.pose.target = {0, 0, 1};
+        session.set_camera(settings.camera);
+        const auto visible = render(session);
+        const float scale = transparent ? 1.0f : 0.0f;
+        require(visible.r == 3 * scale && visible.g == 2 * scale && visible.b == scale,
+            "Primary ray alpha test disagrees with expected visibility");
+    };
+    check(false); // OPAQUE では画像のアルファ値を無視する．
+    panel.alpha_mode = renderer::scene::AlphaMode::mask;
+    panel.alpha = 0.5f;
+    panel.alpha_cutoff = 0.1f;
+    check(true); // 0.5 × 32/255 の積だけが閾値を下回る．
+    panel.alpha_cutoff = 0.05f;
+    check(false);
+    panel.base_color_texture.clear();
+    source.geometry.meshes[1].texcoords.clear();
+    panel.alpha_cutoff = panel.alpha;
+    check(false); // UV なし．閾値と等しい交点は残す．
+}
+
 void check_emission(CUdevice device, const std::filesystem::path& module)
 {
     auto source = scene();
@@ -211,15 +252,17 @@ void check_rejection_and_empty_lights(CUdevice device, const std::filesystem::pa
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     try
     {
+        require(argc == 2, "Expected the RGBA test image path");
         cuda::initialize_driver();
         const auto device = cuda::get_device(0);
         const auto module = rt::module_path(u8"" RENDERER_MODULE_DIRECTORY);
         check_lights(device, module);
         check_self_occlusion(device, module);
+        check_alpha_mask(device, module, std::filesystem::absolute(argv[1]).lexically_normal());
         check_emission(device, module);
         check_rejection_and_empty_lights(device, module);
     }

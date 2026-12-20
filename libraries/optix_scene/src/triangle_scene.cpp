@@ -113,7 +113,7 @@ struct GasBuild : AccelBuild
 OptixInstance make_instance(
     const scene::MeshInstance& placement, 
     unsigned int instance_index,
-    unsigned int hit_records_per_mesh, 
+    unsigned int sbt_offset,
     OptixTraversableHandle gas
 )
 {
@@ -133,7 +133,7 @@ OptixInstance make_instance(
     result.transform[11]    = t.translation.z;
     
     result.instanceId       = instance_index;
-    result.sbtOffset        = placement.mesh_index * hit_records_per_mesh;
+    result.sbtOffset        = sbt_offset;
     result.visibilityMask   = 255;
     result.traversableHandle = gas;
     
@@ -322,7 +322,7 @@ struct TriangleScene::Impl
         const scene::TriangleScene& source, 
         const optix_backend::DeviceContext& context,
         const cuda::Stream& stream, 
-        unsigned int hit_records_per_mesh
+        const InstanceSbtOffset& sbt_offset
     )
     {
         if (stream.context() != context.cuda_context())
@@ -330,7 +330,7 @@ struct TriangleScene::Impl
             throw std::invalid_argument("Build stream and OptiX context must belong to the same CUDA context");
         }
 
-        if (source.instances.empty() || source.meshes.empty() || hit_records_per_mesh == 0)
+        if (source.instances.empty() || source.meshes.empty() || !sbt_offset)
         {
             throw std::invalid_argument("A triangle scene requires meshes, instances, and hit records");
         }
@@ -338,9 +338,9 @@ struct TriangleScene::Impl
         cuda::ScopedCurrentContext current(context.cuda_context());
         const auto optix = context.handle();
         
+        const auto max_sbt_offset = device_limit(optix, OPTIX_DEVICE_PROPERTY_LIMIT_MAX_SBT_OFFSET);
         if (
-            source.meshes.size() - 1 > device_limit(optix, OPTIX_DEVICE_PROPERTY_LIMIT_MAX_SBT_OFFSET) / hit_records_per_mesh
-            || source.instances.size() > device_limit(optix, OPTIX_DEVICE_PROPERTY_LIMIT_MAX_INSTANCES_PER_IAS)
+            source.instances.size() > device_limit(optix, OPTIX_DEVICE_PROPERTY_LIMIT_MAX_INSTANCES_PER_IAS)
             || source.instances.size() - 1 > device_limit(optix, OPTIX_DEVICE_PROPERTY_LIMIT_MAX_INSTANCE_ID)
         )
         {
@@ -385,12 +385,11 @@ struct TriangleScene::Impl
             for (std::size_t i = 0; i < source.instances.size(); ++i)
             {
                 const auto& placement   = source.instances[i];
-                const auto instance     = make_instance(
-                    placement, 
-                    static_cast<unsigned int>(i),
-                    hit_records_per_mesh, 
-                    handles[placement.mesh_index]
-                );
+                const auto offset = sbt_offset(placement);
+                if (offset > max_sbt_offset)
+                    throw std::length_error("Instance SBT offset exceeds the OptiX device limit");
+                const auto instance = make_instance(placement, static_cast<unsigned int>(i),
+                    static_cast<unsigned int>(offset), handles[placement.mesh_index]);
 
                 std::memcpy(
                     staging.instance_upload.bytes().data() + i * sizeof(instance), 
@@ -431,7 +430,19 @@ TriangleScene::TriangleScene(
 )
     : impl_(std::make_unique<Impl>(context.cuda_context()))
 {
-    impl_->build(source, context, stream, hit_records_per_mesh);
+    if (hit_records_per_mesh == 0)
+        throw std::invalid_argument("A mesh requires at least one hit record");
+    impl_->build(source, context, stream, [hit_records_per_mesh](const scene::MeshInstance& placement)
+    {
+        return static_cast<std::size_t>(placement.mesh_index) * hit_records_per_mesh;
+    });
+}
+
+TriangleScene::TriangleScene(const scene::TriangleScene& source, const optix_backend::DeviceContext& context,
+    const cuda::Stream& stream, const InstanceSbtOffset& sbt_offset)
+    : impl_(std::make_unique<Impl>(context.cuda_context()))
+{
+    impl_->build(source, context, stream, sbt_offset);
 }
 
 TriangleScene::~TriangleScene() noexcept

@@ -33,6 +33,7 @@ renderer_add_test(simple_raytracer_direct_lighting
     APPLICATION
     SOURCES direct_lighting_test.cpp
     LINK renderer::simple_raytracer
+    ARGS "${CMAKE_CURRENT_SOURCE_DIR}/../../../libraries/image_io/tests/data/rgba.png"
     LABELS gpu optix light simple_raytracer
     TIMEOUT 180)
 

@@ -42,20 +42,39 @@ void check_append(std::size_t count, std::size_t additional)
     }
 }
 
-// プレビュー専用．元の PBR，発光，アルファを引き継がず，基底色だけを拡散反射率に使う．
-scene::Material opaque_base_color_lambert(const scene::Material& source)
+// 基底色を拡散反射率に使う．PBR と発光はどちらのプレビューにも引き継がない．
+scene::Material base_color_lambert(const scene::Material& source, MaterialMode mode)
 {
     scene::Material result;
     result.name = source.name;
     result.reflectance = source.reflectance;
     result.source_file = source.source_file;
+
+    const bool preserve_mask = mode == MaterialMode::base_color_lambert;
     for (const auto& texture : source.textures)
     {
+        if (preserve_mask && texture.semantic == scene::TextureSemantic::opacity)
+            throw std::invalid_argument("Material '" + source.name
+                + "': base_color_lambert does not support separate opacity textures");
         if (texture.semantic != scene::TextureSemantic::base_color) continue;
         if (!result.base_color_texture.empty())
             throw std::invalid_argument("Multiple base color textures are not supported");
         result.base_color_texture = scene::external_texture_path(source, texture);
     }
+
+    if (preserve_mask)
+    {
+        if (source.alpha_mode == scene::AlphaMode::blend)
+            throw std::invalid_argument("Material '" + source.name + "': base_color_lambert does not support BLEND");
+        result.double_sided = source.double_sided;
+        if (source.alpha_mode == scene::AlphaMode::mask)
+        {
+            result.alpha_mode = scene::AlphaMode::mask;
+            result.alpha = source.alpha;
+            result.alpha_cutoff = source.alpha_cutoff;
+        }
+    }
+
     return result;
 }
 
@@ -130,8 +149,8 @@ scene::Scene build_scene(const SceneSettings& settings)
 
     // 読み込み条件はこの段階では共通．同じ正規化パスは一度だけ読む
     std::map<std::filesystem::path, LoadedModel> loaded_models;
-    // 同じ元材質の変換結果を全配置で共有する．元材質は通常の配置用にそのまま残す．
-    std::map<std::uint32_t, std::uint32_t> lambert_materials;
+    // 元材質と変換モードの両方が一致する配置でのみ結果を共有する．
+    std::map<std::pair<std::uint32_t, MaterialMode>, std::uint32_t> lambert_materials;
     for (const auto& placement : settings.instances)
     {
         const auto& path = model_paths.at(placement.model);
@@ -184,14 +203,16 @@ scene::Scene build_scene(const SceneSettings& settings)
                 instance.material_index = replacement->second;
                 instance.uses_vertex_colors = false;
             }
-            else if (placement.material_mode == MaterialMode::opaque_base_color_lambert)
+            else if (placement.material_mode != MaterialMode::imported)
             {
-                const auto [entry, inserted] = lambert_materials.try_emplace(instance.material_index);
+                const auto key = std::pair{instance.material_index, placement.material_mode};
+                const auto [entry, inserted] = lambert_materials.try_emplace(key);
                 if (inserted)
                 {
                     check_append(result.materials.size(), 1);
                     entry->second = index32(result.materials.size());
-                    result.materials.push_back(opaque_base_color_lambert(result.materials[instance.material_index]));
+                    result.materials.push_back(base_color_lambert(
+                        result.materials[instance.material_index], placement.material_mode));
                 }
                 instance.material_index = entry->second;
                 if (!result.materials[instance.material_index].base_color_texture.empty()

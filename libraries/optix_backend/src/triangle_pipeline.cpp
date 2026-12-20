@@ -1,6 +1,7 @@
 #include <renderer/optix_backend/triangle_pipeline.hpp>
 
-#include <array>
+#include <stdexcept>
+#include <vector>
 
 namespace renderer::optix_backend
 {
@@ -33,23 +34,27 @@ OptixPipelineLinkOptions link_options()
     return options;
 }
 
-std::array<OptixProgramGroupDesc, 3> program_descriptions(OptixModule module,
+std::vector<OptixProgramGroupDesc> program_descriptions(OptixModule module,
     const TrianglePipelinePrograms& programs)
 {
-    std::array<OptixProgramGroupDesc, 3> groups{};
+    if (programs.hitgroups.empty())
+        throw std::invalid_argument("A triangle pipeline requires at least one hitgroup");
+    std::vector<OptixProgramGroupDesc> groups(2 + programs.hitgroups.size());
     groups[0].kind = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
     groups[0].raygen.module = module;
     groups[0].raygen.entryFunctionName = programs.raygen;
     groups[1].kind = OPTIX_PROGRAM_GROUP_KIND_MISS;
     groups[1].miss.module = module;
     groups[1].miss.entryFunctionName = programs.miss;
-    groups[2].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
-    groups[2].hitgroup.moduleCH = module;
-    groups[2].hitgroup.entryFunctionNameCH = programs.closest_hit;
-    if (programs.any_hit)
+    for (std::size_t i = 0; i < programs.hitgroups.size(); ++i)
     {
-        groups[2].hitgroup.moduleAH = module;
-        groups[2].hitgroup.entryFunctionNameAH = programs.any_hit;
+        const auto& hit = programs.hitgroups[i];
+        auto& group = groups[2 + i];
+        group.kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+        group.hitgroup.moduleCH = hit.closest_hit ? module : nullptr;
+        group.hitgroup.entryFunctionNameCH = hit.closest_hit;
+        group.hitgroup.moduleAH = hit.any_hit ? module : nullptr;
+        group.hitgroup.entryFunctionNameAH = hit.any_hit;
     }
     return groups;
 }
@@ -64,6 +69,7 @@ TrianglePipeline::TrianglePipeline(const DeviceContext& context, std::span<const
     const TrianglePipelinePrograms& programs, const OptixPipelineCompileOptions& options)
     : module_(context, module_code, module_options(), options),
       pipeline_(context, program_descriptions(module_.handle(), programs), options,
-          link_options(), {.max_traversable_graph_depth = 2})
+          link_options(), {.max_traversable_graph_depth = 2}),
+      hitgroup_count_(programs.hitgroups.size())
 {}
 } // namespace renderer::optix_backend

@@ -4,6 +4,7 @@
 #include <renderer/scene/scene.hpp>
 #include <renderer/simple_raytracer/visualization.hpp>
 
+#include <cmath>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -30,7 +31,7 @@ inline std::optional<std::string> direct_lighting_unavailable_reason(const scene
     {
         const auto& material = source.materials[instance.material_index];
         const auto prefix = "Material '" + material.name + "': ";
-        if (material.requires_override || material.has_non_lambert_parameters()
+        if (material.requires_override || material.metallic_roughness || material.normal_scale != 1.0f
             || !material.textures.empty() || instance.uses_vertex_colors)
         {
             auto reason = material.import_diagnostic;
@@ -46,6 +47,18 @@ inline std::optional<std::string> direct_lighting_unavailable_reason(const scene
         const auto e = material.emission;
         if (!is_all_finite(e) || e.x < 0 || e.y < 0 || e.z < 0)
             return prefix + "emission must be finite and nonnegative";
+        if (material.alpha_mode == scene::AlphaMode::mask)
+        {
+            if (!std::isfinite(material.alpha) || material.alpha < 0 || material.alpha > 1)
+                return prefix + "alpha must be finite and in [0, 1]";
+            if (!std::isfinite(material.alpha_cutoff) || material.alpha_cutoff < 0)
+                return prefix + "alpha cutoff must be finite and nonnegative";
+            // 光源上のサンプル点ではマスクを評価しないため，発光面には使えない．
+            if (e.x > 0 || e.y > 0 || e.z > 0)
+                return prefix + "direct lighting does not support alpha-masked emitters";
+        }
+        else if (material.alpha_mode != scene::AlphaMode::opaque)
+            return prefix + "direct lighting supports only OPAQUE and MASK";
     }
     return std::nullopt;
 }

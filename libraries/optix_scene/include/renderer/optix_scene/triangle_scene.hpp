@@ -6,6 +6,8 @@
 #include <cuda_driver_wrapper/event.hpp>
 #include <cuda_driver_wrapper/stream.hpp>
 
+#include <cstddef>
+#include <functional>
 #include <memory>
 #include <span>
 
@@ -20,6 +22,12 @@ public:
     // 配置 i の instanceId は i，sbtOffset は mesh_index * hit_records_per_mesh．
     TriangleScene(const scene::TriangleScene& source, const optix_backend::DeviceContext& context,
         const cuda_driver_wrapper::Stream& stream, unsigned int hit_records_per_mesh = 1);
+
+    // 同じ GAS を異なる hitgroup で使う場合，配置ごとの sbtOffset を構築時に決める
+    using InstanceSbtOffset = std::function<std::size_t(const scene::MeshInstance&)>;
+    TriangleScene(const scene::TriangleScene& source, const optix_backend::DeviceContext& context,
+        const cuda_driver_wrapper::Stream& stream, const InstanceSbtOffset& sbt_offset);
+
     // 呼び出し側は，シーンを使うすべての描画・計算の完了後，context より先にこのオブジェクトを破棄する．
     ~TriangleScene() noexcept;
 

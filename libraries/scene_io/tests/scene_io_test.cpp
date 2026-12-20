@@ -297,6 +297,39 @@ void check_base_color_preview()
     require(textured && replaced && original, "基底色の変換，個別の上書き，元材質の保持を確認できません");
 }
 
+void check_masked_base_color_preview()
+{
+    auto settings = Json::parse(R"({
+        "models": [{"id": "m", "path": "material_instances.gltf"}],
+        "materials": [{"id": "fixed"}],
+        "instances": [
+            {"id": "masked", "model": "m", "material_mode": "base_color_lambert"},
+            {"id": "opaque", "model": "m", "material_mode": "opaque_base_color_lambert"},
+            {"id": "replaced", "model": "m", "material_mode": "base_color_lambert",
+             "material_overrides": {"pbr_panel": "fixed"}}
+        ]
+    })").get<scene_io::SceneSettings>();
+    require(Json(settings)["instances"][0]["material_mode"] == "base_color_lambert",
+        "マスクを保持するプレビュー指定が保存されません");
+    scene_io::resolve_model_paths(settings, mesh_data_directory);
+    const auto scene = scene_io::build_scene(settings);
+    const auto& instances = scene.geometry.instances;
+    require(instances.size() == 6 && instances[0].material_index == instances[1].material_index,
+        "同じ変換モードの材質が共有されていません");
+    const auto& masked = scene.materials.at(instances[0].material_index);
+    const auto& opaque = scene.materials.at(instances[2].material_index);
+    require(masked.alpha_mode == renderer::scene::AlphaMode::mask && masked.double_sided
+        && std::abs(masked.alpha - 0.8f) < 1e-6f && std::abs(masked.alpha_cutoff - 0.35f) < 1e-6f
+        && masked.base_color_texture == (mesh_data_directory / "albedo.png").lexically_normal()
+        && !masked.metallic_roughness && !masked.requires_override && masked.textures.empty(),
+        "基底色とアルファマスクを保持した Lambert 材質に変換できません");
+    require(opaque.alpha_mode == renderer::scene::AlphaMode::opaque && opaque.alpha == 1.0f
+        && !opaque.double_sided && opaque.base_color_texture == masked.base_color_texture,
+        "不透明プレビューとマスク付きプレビューが混同されています");
+    require(scene.materials.at(instances[4].material_index).name == "fixed",
+        "マスク付きプレビューよりも個別の材質指定が優先されていません");
+}
+
 void check_external_scene()
 {
     const auto path = data_directory / "scene.json";
@@ -321,6 +354,7 @@ int main()
         check_override_before_shading_validation();
         check_vertex_color_override();
         check_base_color_preview();
+        check_masked_base_color_preview();
     }
     catch (const std::exception& error)
     {

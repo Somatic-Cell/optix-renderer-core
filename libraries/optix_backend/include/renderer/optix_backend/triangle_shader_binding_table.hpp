@@ -10,50 +10,36 @@
 #include <optix_stubs.h>
 
 #include <cstddef>
-#include <cstring>
-#include <stdexcept>
-#include <type_traits>
-#include <utility>
 
 namespace renderer::optix_backend
 {
-// TrianglePipeline 用．全メッシュで同じ hitgroup を使い，メッシュごとに異なるデータを持つ．
+// シェーダの選択に必要なヘッダだけを転送する．形状や材質は別の表で共有する．
 class TriangleShaderBindingTable final
 {
 public:
-    // 初期化中に一度呼ぶ．data_at(i) は配置先 i 番目のメッシュの SBT データを返す．
-    template<class DataAt>
-    void upload(const TrianglePipeline& pipeline, const cuda_driver_wrapper::Stream& stream,
-        std::size_t mesh_count, DataAt data_at)
+    // 初期化中に一度呼ぶ．hitgroup の順序は TrianglePipelinePrograms と同じ．
+    void upload(const TrianglePipeline& pipeline, const cuda_driver_wrapper::Stream& stream)
     {
-        using HitData = decltype(data_at(std::size_t{}));
-        static_assert(std::is_trivially_copyable_v<HitData>);
-        struct alignas(OPTIX_SBT_RECORD_ALIGNMENT) Header { char bytes[OPTIX_SBT_RECORD_HEADER_SIZE]; };
-        struct alignas(OPTIX_SBT_RECORD_ALIGNMENT) HitRecord { Header header; HitData data; };
-        static_assert(offsetof(HitRecord, data) == OPTIX_SBT_RECORD_HEADER_SIZE);
-        if (!std::in_range<unsigned int>(mesh_count))
-            throw std::length_error("Too many mesh hit records");
-
-        const auto bytes = 2 * sizeof(Header) + mesh_count * sizeof(HitRecord);
+        constexpr std::size_t stride = OPTIX_SBT_RECORD_HEADER_SIZE;
+        static_assert(stride % OPTIX_SBT_RECORD_ALIGNMENT == 0);
+        const auto count = pipeline.hitgroup_count();
+        const auto bytes = (2 + count) * stride;
         device_ = cuda_driver_wrapper::DeviceBuffer(stream.context(), bytes);
         upload_ = cuda_driver_wrapper::PinnedHostBuffer(stream.context(), bytes);
         auto* dest = upload_.bytes().data();
         check_optix(optixSbtRecordPackHeader(pipeline.raygen_program(), dest), "pack raygen SBT header");
-        check_optix(optixSbtRecordPackHeader(pipeline.miss_program(), dest + sizeof(Header)), "pack miss SBT header");
-        HitRecord hit{};
-        check_optix(optixSbtRecordPackHeader(pipeline.hitgroup_program(), &hit), "pack hitgroup SBT header");
-        for (std::size_t i = 0; i < mesh_count; ++i)
-        {
-            hit.data = data_at(i);
-            std::memcpy(dest + 2 * sizeof(Header) + i * sizeof(hit), &hit, sizeof(hit));
-        }
+        check_optix(optixSbtRecordPackHeader(pipeline.miss_program(), dest + stride), "pack miss SBT header");
+        for (std::size_t i = 0; i < count; ++i)
+            check_optix(optixSbtRecordPackHeader(pipeline.hitgroup_program(i), dest + (2 + i) * stride),
+                "pack hitgroup SBT header");
+
         table_.raygenRecord = device_.device_ptr();
-        table_.missRecordBase = device_.device_ptr() + sizeof(Header);
-        table_.missRecordStrideInBytes = sizeof(Header);
+        table_.missRecordBase = device_.device_ptr() + stride;
+        table_.missRecordStrideInBytes = stride;
         table_.missRecordCount = 1;
-        table_.hitgroupRecordBase = device_.device_ptr() + 2 * sizeof(Header);
-        table_.hitgroupRecordStrideInBytes = sizeof(HitRecord);
-        table_.hitgroupRecordCount = static_cast<unsigned int>(mesh_count);
+        table_.hitgroupRecordBase = device_.device_ptr() + 2 * stride;
+        table_.hitgroupRecordStrideInBytes = stride;
+        table_.hitgroupRecordCount = static_cast<unsigned int>(count);
         cuda_driver_wrapper::copy_host_to_device_async(device_.view(), upload_.view(), stream);
     }
 

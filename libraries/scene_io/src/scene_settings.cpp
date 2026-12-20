@@ -104,9 +104,10 @@ struct ModelCodec
     }
 };
 
-constexpr std::array<std::pair<std::string_view, MaterialMode>, 2> material_modes{{
+constexpr std::array<std::pair<std::string_view, MaterialMode>, 3> material_modes{{
     {"imported", MaterialMode::imported},
-    {"opaque_base_color_lambert", MaterialMode::opaque_base_color_lambert}
+    {"opaque_base_color_lambert", MaterialMode::opaque_base_color_lambert},
+    {"base_color_lambert", MaterialMode::base_color_lambert}
 }};
 
 struct InstanceCodec

@@ -21,7 +21,8 @@ struct ModelSource
 enum class MaterialMode
 {
     imported,
-    opaque_base_color_lambert
+    opaque_base_color_lambert, // 基底色のみを使い，常に不透明にする
+    base_color_lambert         // 基底色と MASK を使う．BLEND は未対応
 };
 
 // 一つのファイル内のノードをまとめて配置する

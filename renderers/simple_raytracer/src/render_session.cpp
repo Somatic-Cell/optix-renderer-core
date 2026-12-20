@@ -16,6 +16,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -91,28 +92,38 @@ struct RenderSession::Impl
                 report("Creating the persistent OptiX pipeline...");
             }
             
+            // 不透明面のカメラレイには any-hit を登録しない．シャドウレイは両端の面を除外する．
+            constexpr optix_backend::TriangleHitgroup hitgroups[] = {
+                {.closest_hit = "__closesthit__triangle"},
+                {.any_hit = "__anyhit__shadow"},
+                {.closest_hit = "__closesthit__triangle", .any_hit = "__anyhit__masked_camera"},
+                {.any_hit = "__anyhit__masked_shadow"}
+            };
+            static_assert(std::size(hitgroups) == sbt::masked + sbt::ray_count);
             pipeline_ = std::make_unique<optix_backend::TrianglePipeline>(
                 optix_,
                 std::span<const char>(cuda::read_binary_file(module)),
                 optix_backend::TrianglePipelinePrograms{.raygen = "__raygen__camera", .miss = "__miss__background",
-                    .closest_hit = "__closesthit__triangle", .any_hit = "__anyhit__shadow", .payload_values = 10}
+                    .hitgroups = hitgroups, .payload_values = 10}
             );
 
             ++statistics_.pipeline_builds;
 
-            scene_.emplace(source.geometry, optix_, resources_.stream());
+            // 形状だけを転送する場合は any-hit から材質表を参照しない．
+            const auto upload = preparation_.direct_lighting_unavailable_reason
+                ? optix_scene::SurfaceUpload::geometry_only : optix_scene::SurfaceUpload::with_materials;
+            scene_.emplace(source.geometry, optix_, resources_.stream(), [&](const scene::MeshInstance& instance)
+            {
+                if (upload == optix_scene::SurfaceUpload::geometry_only) return sbt::opaque;
+                const auto& material = source.materials[instance.material_index];
+                return material.alpha_mode == scene::AlphaMode::mask ? sbt::masked : sbt::opaque;
+            });
             ++statistics_.geometry_uploads;
             statistics_.gas_builds += scene_->meshes().size();
             ++statistics_.ias_builds;
-            const auto meshes = scene_->meshes();
-            sbt_.upload(*pipeline_, resources_.stream(), meshes.size(), [meshes](std::size_t i) {
-                return MeshHitData{meshes[i]};
-            });
+            sbt_.upload(*pipeline_, resources_.stream());
             ++statistics_.sbt_uploads;
-            // 表示モードは実行中に変更できる．直接照明を利用できるシーンだけ材質を転送する．
-            const auto upload = preparation_.direct_lighting_unavailable_reason
-                ? optix_scene::SurfaceUpload::geometry_only : optix_scene::SurfaceUpload::with_materials;
-            surfaces_.upload(source, meshes, resources_.stream(), upload);
+            surfaces_.upload(source, scene_->meshes(), resources_.stream(), upload);
             if (options_.visualization == Visualization::direct_lighting)
                 ensure_direct_lighting();
 

@@ -27,6 +27,20 @@ using cuda_render_math::vec2f;
     return {c.x * t.x, c.y * t.y, c.z * t.z, m.base_color_has_alpha ? m.alpha * t.w : m.alpha};
 }
 
+// MASK 用．基底色にアルファがない場合は UV とテクスチャの参照を省く．
+[[nodiscard]] __device__ inline bool passes_alpha_mask(const SurfaceTablesView& tables,
+    const InstanceData& instance, unsigned int primitive, float2 bary, float lod)
+{
+    const auto& m = tables.materials[instance.material_index];
+    float alpha = m.alpha;
+    if (m.base_color_has_alpha)
+    {
+        const auto uv = texture_coordinates(tables, instance.mesh_index, primitive, bary);
+        alpha *= tex2DLod<float4>(m.base_color_texture, uv.x, uv.y, lod).w;
+    }
+    return alpha >= m.alpha_cutoff;
+}
+
 namespace detail
 {
 // BC4，BC5 はそれぞれ 1，2 成分で取得する．存在しない成分は転送時に検査済み
