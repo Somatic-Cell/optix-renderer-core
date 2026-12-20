@@ -31,3 +31,6 @@
 [submodule "ext/openexr"]
 	path = ext/openexr
 	url = https://github.com/AcademySoftwareFoundation/openexr.git
+[submodule "ext/MikkTSpace"]
+	path = ext/MikkTSpace
+	url = https://github.com/mmikk/MikkTSpace.git
