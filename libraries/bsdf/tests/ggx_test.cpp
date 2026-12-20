@@ -1,4 +1,5 @@
 #include <renderer/bsdf/ggx_reflection.hpp>
+#include <renderer/bsdf/mirror.hpp>
 #include <cuda_render_math/vector_geometry.hpp>
 
 #include <cmath>
@@ -76,20 +77,40 @@ void check_reflection(const GgxDistribution& ggx, vec3f wo)
     const vec3f z{0, 0, 1};
     require(material.sample(z, {0, {0.99f, 0.99f}}, mode).probability == 0
         && material.pdf(z, -z, mode) == 0, "反対半球への反射を受理または再抽選しています");
-    const GgxReflection mirror{GgxDistribution{{0, 0}}, vec3f{0.5f}};
-    const auto s = mirror.sample(z, {0, {0, 0}}, mode);
-    require(s.measure == DirectionMeasure::discrete && s.probability == 1 && mirror.pdf(z, z, mode) == 0
-        && s.wi.z == 1 && s.weight.x == 0.5f, "鏡面反射の確率質量と立体角密度が混同されています");
-    const GgxReflection singular{GgxDistribution{{0, 0.5f}}, vec3f{1.0f}};
-    require(singular.sample(z, {0, {0, 0}}, mode).probability == 0,
-        "片軸だけ幅が 0 の分布を通常の反射として扱っています");
+}
+
+void check_roughness_and_mirror()
+{
+    constexpr auto mode = TransportMode::radiance;
+    const vec3f z{0, 0, 1};
+    constexpr GgxDistribution narrow{{0, 0.5f}};
+    static_assert(narrow.alpha().x == 1e-4f && narrow.alpha().y == 0.5f);
+    constexpr auto smooth = GgxDistribution::from_roughness({0.005f, 0});
+    static_assert(smooth.alpha().x == 1e-4f && smooth.alpha().y == 1e-4f);
+    const GgxReflection glossy{smooth, vec3f{0.5f}};
+    const auto s = glossy.sample(z, {}, mode);
+    require(s.measure == DirectionMeasure::solid_angle && s.probability > 0
+        && std::isfinite(s.probability) && glossy.pdf(z, z, mode) == s.probability
+        && glossy.eval(z, z, mode).x > 0, "粗さの下限で GGX が連続分布になっていません");
+
+    const Mirror mirror{vec3f{0.2f, 0.5f, 0.8f}};
+    const vec3f wo{0.48f, 0.64f, 0.6f};
+    for (const auto w : {wo, -wo})
+    {
+        const auto r = mirror.sample(w, {}, mode);
+        require(r.measure == DirectionMeasure::discrete && r.probability == 1
+            && r.wi.x == -w.x && r.wi.y == -w.y && r.wi.z == w.z
+            && length_squared(r.weight - mirror.reflectance) == 0
+            && mirror.pdf(w, r.wi, mode) == 0 && length_squared(mirror.eval(w, r.wi, mode)) == 0,
+            "完全鏡面反射の方向，重みまたは確率測度が不正です");
+    }
 }
 } // namespace
 
 int main()
 try
 {
-    const auto alpha = GgxDistribution::from_roughness({0.25f, 0.5f}).alpha;
+    const auto alpha = GgxDistribution::from_roughness({0.25f, 0.5f}).alpha();
     require(alpha.x == 0.0625f && alpha.y == 0.25f, "粗さから分布のパラメータへの変換が不正です");
     const GgxDistribution ggx{{0.4f, 0.75f}};
     const vec3f wo{0, 0.8f, 0.6f};
@@ -106,6 +127,7 @@ try
         && fresnel_dielectric(-0.5f, 1.5f) == 1, "Fresnel 反射率または全反射の判定が不正です");
     check_visible_normals(ggx, wo);
     check_reflection(ggx, wo);
+    check_roughness_and_mirror();
 }
 catch (const std::exception& error)
 {
