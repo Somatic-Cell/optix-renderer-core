@@ -23,5 +23,6 @@ struct SurfaceTablesView
     const InstanceData*         instances{};
     const MaterialData*         materials{}; // 形状のみのときは nullptr，material_index は元の ID
     const cuda_render_math::vec2f* const* texcoords{}; // マップを使うメッシュの UV0
+    const cuda_render_math::vec4f* const* tangents{};  // 法線マップを使うメッシュの接線と符号
 };
 } // namespace renderer::optix_scene

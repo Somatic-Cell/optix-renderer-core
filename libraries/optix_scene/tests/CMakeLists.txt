@@ -10,7 +10,7 @@ if(RENDERER_ENABLE_GPU_TESTS)
     target_link_libraries(renderer_material_sampling_module PRIVATE "$<COMPILE_ONLY:renderer::optix_scene>")
     renderer_add_test(optix_material_sampling
         SOURCES material_sampling_test.cpp
-        LINK renderer::optix_scene renderer::mesh_io
+        LINK renderer::optix_scene renderer::mesh_io renderer::tangent_space
         ARGS "$<TARGET_OBJECTS:renderer_material_sampling_module>"
              "${CMAKE_CURRENT_SOURCE_DIR}/../../mesh_io/tests/data/material_instances.gltf"
              "${CMAKE_CURRENT_SOURCE_DIR}/../../image_io/tests/data"

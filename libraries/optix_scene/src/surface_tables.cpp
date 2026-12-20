@@ -13,6 +13,7 @@ namespace renderer::optix_scene
 namespace
 {
 using cuda_render_math::vec2f;
+using cuda_render_math::vec4f;
 using scene::TextureSemantic;
 using texture::Usage;
 
@@ -128,7 +129,9 @@ void SurfaceTables::upload(
     std::vector<std::uint32_t> remap;
     std::vector<MaterialData> materials;
     std::vector<const vec2f*> texcoords;
+    std::vector<const vec4f*> tangents;
     std::size_t uv_bytes = 0;
+    std::size_t tangent_bytes = 0;
 
     if (mode == SurfaceUpload::with_materials)
     {
@@ -149,27 +152,43 @@ void SurfaceTables::upload(
             if (!uses_uv(materials[slot])) continue;
             if (texcoords.empty()) texcoords.resize(meshes.size());
             const auto index = instance.mesh_index;
-            if (texcoords[index]) continue;
+            const auto& mesh = scene.geometry.meshes[index];
+            if (!texcoords[index])
+            {
+                const auto uv = std::span(mesh.texcoords);
+                if (uv.size() != meshes[index].vertex_count)
+                    throw std::invalid_argument("Textured mesh requires UV0: " + instance.name);
+                texcoords[index] = uv.data();
+                uv_bytes += uv.size_bytes();
+            }
 
-            const auto uv = std::span(scene.geometry.meshes[index].texcoords);
-            if (uv.empty())
-                throw std::invalid_argument("Textured mesh requires UV0: " + instance.name);
-            texcoords[index] = uv.data();
-            uv_bytes += uv.size_bytes();
+            // 同じメッシュの後続の配置で初めて法線マップを使うことがある．
+            if (!materials[slot].normal_texture) continue;
+            if (tangents.empty()) tangents.resize(meshes.size());
+            if (tangents[index]) continue;
+            const auto t = std::span(mesh.tangents);
+            if (t.size() != meshes[index].vertex_count)
+                throw std::invalid_argument("Normal-mapped mesh requires vertex tangents: " + instance.name);
+            tangents[index] = t.data();
+            tangent_bytes += t.size_bytes();
         }
     }
 
-    // 16 バイト境界を要する材質表を先頭に置く．各表と UV 本体は一度に転送する．
+    // 材質表と接線本体を 16 バイト境界に置き，すべての表と属性を一度に転送する．
     static_assert(sizeof(std::uint64_t) == sizeof(CUtexObject));
-    static_assert(sizeof(MaterialData) % alignof(TriangleMeshView) == 0);
+    static_assert(sizeof(MaterialData) % 16 == 0 && sizeof(vec4f) == 16);
+    static_assert(sizeof(vec4f) % alignof(TriangleMeshView) == 0);
     static_assert(sizeof(TriangleMeshView) % alignof(const vec2f*) == 0);
-    static_assert(sizeof(const vec2f*) % alignof(InstanceData) == 0);
+    static_assert(sizeof(const vec2f*) % alignof(const vec4f*) == 0);
+    static_assert(sizeof(const vec4f*) % alignof(InstanceData) == 0);
     static_assert(sizeof(InstanceData) % alignof(vec2f) == 0);
     static_assert(std::is_trivially_copyable_v<InstanceData>);
 
-    const auto mesh_offset = std::span(materials).size_bytes();
+    const auto tangent_offset = std::span(materials).size_bytes();
+    const auto mesh_offset = tangent_offset + tangent_bytes;
     const auto uv_table_offset = mesh_offset + meshes.size_bytes();
-    const auto instance_offset = uv_table_offset + std::span(texcoords).size_bytes();
+    const auto tangent_table_offset = uv_table_offset + std::span(texcoords).size_bytes();
+    const auto instance_offset = tangent_table_offset + std::span(tangents).size_bytes();
     const auto uv_offset = instance_offset + instances.size() * sizeof(InstanceData);
     const auto bytes = uv_offset + uv_bytes;
 
@@ -195,25 +214,29 @@ void SurfaceTables::upload(
         std::memcpy(dest + instance_offset + i * sizeof(InstanceData), &instance, sizeof(instance));
     }
 
-    if (!texcoords.empty())
+    // 必要な属性だけを詰め，メッシュごとの参照をデバイスアドレスに置き換える．
+    const auto pack = [&]<class T>(std::vector<const T*>& table, std::size_t table_offset,
+        std::size_t offset) -> const T* const*
     {
-        auto offset = uv_offset;
-        for (std::size_t i = 0; i < texcoords.size(); ++i)
+        if (table.empty()) return nullptr;
+        for (std::size_t i = 0; i < table.size(); ++i)
         {
-            if (!texcoords[i]) continue;
-            const auto size = std::span(scene.geometry.meshes[i].texcoords).size_bytes();
-            std::memcpy(dest + offset, texcoords[i], size);
-            texcoords[i] = reinterpret_cast<const vec2f*>(address + offset);
+            if (!table[i]) continue;
+            const auto size = sizeof(T) * meshes[i].vertex_count;
+            std::memcpy(dest + offset, table[i], size);
+            table[i] = reinterpret_cast<const T*>(address + offset);
             offset += size;
         }
-        std::memcpy(dest + uv_table_offset, texcoords.data(), std::span(texcoords).size_bytes());
-    }
+        std::memcpy(dest + table_offset, table.data(), std::span(table).size_bytes());
+        return reinterpret_cast<const T* const*>(address + table_offset);
+    };
 
     view_ = {
         reinterpret_cast<const TriangleMeshView*>(address + mesh_offset),
         reinterpret_cast<const InstanceData*>(address + instance_offset),
         materials.empty() ? nullptr : reinterpret_cast<const MaterialData*>(address),
-        texcoords.empty() ? nullptr : reinterpret_cast<const vec2f* const*>(address + uv_table_offset)
+        pack(texcoords, uv_table_offset, uv_offset),
+        pack(tangents, tangent_table_offset, tangent_offset)
     };
     cuda_driver_wrapper::copy_host_to_device_async(device_.view(), upload_.view(), stream);
 }

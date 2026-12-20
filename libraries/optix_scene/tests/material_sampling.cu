@@ -16,6 +16,9 @@ extern "C" __global__ void sample_materials(renderer::optix_scene::SurfaceTables
         output[3] = mr.y;
         output[4] = m.shared_metallic_roughness ? 1.0f : 0.0f;
         output[5] = static_cast<float>(m.source_index);
-        output += 6;
+        const auto* tangents = tables.tangents ? tables.tangents[instance.mesh_index] : nullptr;
+        output[6] = m.normal_texture && tangents ? tangents[0].x : 0.0f;
+        output[7] = m.normal_texture && tangents ? tangents[0].w : 0.0f;
+        output += 8;
     }
 }

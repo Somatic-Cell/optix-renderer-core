@@ -22,6 +22,7 @@ target_link_libraries(renderer_simple_raytracer
         renderer::scene
     PRIVATE
         renderer::emitter_sampling
+        renderer::tangent_space
         renderer::optix_scene
 )
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.27)
 
-project(renderer VERSION 0.1.0 LANGUAGES CXX)
+project(renderer VERSION 0.1.0 LANGUAGES C CXX)
 
 include(CTest)
 option(RENDERER_ENABLE_GPU_TESTS "Register tests that require a CUDA/OptiX GPU" OFF)

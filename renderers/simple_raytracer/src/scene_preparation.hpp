@@ -2,6 +2,7 @@
 
 #include <renderer/emitter/sampling/mesh_light.hpp>
 #include <renderer/scene/scene.hpp>
+#include <renderer/scene/tangent_space.hpp>
 #include <renderer/simple_raytracer/visualization.hpp>
 
 #include <cmath>
@@ -66,7 +67,7 @@ inline std::optional<std::string> direct_lighting_unavailable_reason(const scene
 // セッションの CPU 入力境界．以降は不変の Scene と準備済みの表を使う．
 // ライト表の CPU 準備をここで済ませ，元の頂点・属性配列は GPU 転送用の
 // staging へコピーした後に解放する．GPU のライト表は初回使用時に作る．
-inline ScenePreparation prepare_scene(const scene::Scene& source, Visualization initial_mode)
+inline ScenePreparation prepare_scene(scene::Scene& source, Visualization initial_mode)
 {
     scene::validate_scene(source);
     if (source.geometry.instances.empty())
@@ -76,7 +77,12 @@ inline ScenePreparation prepare_scene(const scene::Scene& source, Visualization 
     result.direct_lighting_unavailable_reason = direct_lighting_unavailable_reason(source);
     if (!result.direct_lighting_unavailable_reason)
     {
-        try { result.lights = emitter::prepare_mesh_lights(source); }
+        try
+        {
+            // 頂点の分割はライト表と GAS の構築前に済ませる．
+            scene::prepare_tangents(source);
+            result.lights = emitter::prepare_mesh_lights(source);
+        }
         catch (const std::invalid_argument& error)
         {
             // 材質や分布の数値範囲を満たさなくても，形状の可視化は利用できる．

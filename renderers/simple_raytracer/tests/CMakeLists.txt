@@ -39,6 +39,6 @@ renderer_add_test(simple_raytracer_direct_lighting
 
 renderer_add_test(simple_raytracer_scene_preparation
     SOURCES scene_preparation_test.cpp
-    LINK renderer::simple_raytracer_types renderer::emitter_sampling renderer::scene_io
+    LINK renderer::simple_raytracer_types renderer::emitter_sampling renderer::scene_io renderer::tangent_space
     ARGS "${CMAKE_CURRENT_SOURCE_DIR}/../configs/two_lamps.json"
     LABELS cpu light scene simple_raytracer)

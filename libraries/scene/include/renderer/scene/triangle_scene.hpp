@@ -19,7 +19,7 @@ struct TriangleMesh
     std::vector<std::array<std::uint32_t, 3>> triangles;    // 頂点番号
     std::vector<cuda_render_math::vec3f> normals{};
     std::vector<cuda_render_math::vec2f> texcoords{};
-    std::vector<cuda_render_math::vec4f> tangents{};        // w: 従法線の方向
+    std::vector<cuda_render_math::vec4f> tangents{};        // xyz: 接線 T，従法線 B = w * cross(N, T)
     std::string name{};
 };
 

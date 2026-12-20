@@ -119,6 +119,14 @@ add_subdirectory(
 )
 
 # -----------------------
+# MikkTSpace
+# -----------------------
+renderer_require_submodule(ext/MikkTSpace mikktspace.c)
+add_library(renderer_mikktspace STATIC "${PROJECT_SOURCE_DIR}/ext/MikkTSpace/mikktspace.c")
+add_library(MikkTSpace::MikkTSpace ALIAS renderer_mikktspace)
+target_include_directories(renderer_mikktspace SYSTEM PUBLIC "${PROJECT_SOURCE_DIR}/ext/MikkTSpace")
+
+# -----------------------
 # fpng
 # -----------------------
 renderer_require_submodule(ext/fpng src/fpng.cpp)
