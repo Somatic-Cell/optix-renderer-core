@@ -1,21 +1,57 @@
 #pragma once
 
 #include <renderer/optix_scene/surface_tables_view.hpp>
+#include <renderer/interaction/normal_mapping.hpp>
 #include <cuda_runtime.h>
 
 namespace renderer::optix_scene::device
 {
 using cuda_render_math::vec2f;
+using cuda_render_math::vec3f;
 
 // 画像の行順に合わせた UV0．同じ交点のすべてのマップで共有する
+[[nodiscard]] __device__ inline vec2f texture_coordinates(
+    const vec2f* coords, const std::uint32_t* face, float2 bary)
+{
+    const auto uv = coords[face[0]] * (1.0f - bary.x - bary.y)
+        + coords[face[1]] * bary.x + coords[face[2]] * bary.y;
+    return {uv.x, 1.0f - uv.y};
+}
+
 [[nodiscard]] __device__ inline vec2f texture_coordinates(
     const SurfaceTablesView& tables, unsigned int mesh_index, unsigned int primitive, float2 bary)
 {
     const auto* face = tables.meshes[mesh_index].vertex_indices + 3ull * primitive;
-    const auto* coords = tables.texcoords[mesh_index];
-    const auto uv = coords[face[0]] * (1.0f - bary.x - bary.y)
-        + coords[face[1]] * bary.x + coords[face[2]] * bary.y;
-    return {uv.x, 1.0f - uv.y};
+    return texture_coordinates(tables.texcoords[mesh_index], face, bary);
+}
+
+// サンプラは常に linear．BC5 は圧縮状態を保ち，補間された XY から Z を復元する．
+[[nodiscard]] __device__ inline vec3f tangent_space_normal(const MaterialData& m, vec2f uv, float lod)
+{
+    if (m.normal_encoding == NormalEncoding::rgb)
+    {
+        const auto rgb = tex2DLod<float4>(m.normal_texture, uv.x, uv.y, lod);
+        return interaction::decode_normal_rgb({rgb.x, rgb.y, rgb.z}, m.normal_scale);
+    }
+    const auto rg = tex2DLod<float2>(m.normal_texture, uv.x, uv.y, lod);
+    const vec2f xy{rg.x, rg.y};
+    return interaction::decode_normal_xy(
+        m.normal_encoding == NormalEncoding::rg_unorm ? xy * 2.0f - 1.0f : xy, m.normal_scale);
+}
+
+// 接線の符号はコーナー間で補間しない．符号が混在する退化面では元の法線を保つ．
+[[nodiscard]] __device__ inline vec3f mapped_normal(const SurfaceTablesView& tables,
+    const InstanceData& instance, const std::uint32_t* face, float2 bary,
+    vec3f ng, vec3f ns, float orientation, vec3f local)
+{
+    const auto* tangents = tables.tangents[instance.mesh_index];
+    const auto a = tangents[face[0]];
+    const auto b = tangents[face[1]];
+    const auto c = tangents[face[2]];
+    if (a.w != b.w || a.w != c.w || fabsf(a.w) != 1.0f) return ns;
+    const auto t = vec3f{a} * (1.0f - bary.x - bary.y) + vec3f{b} * bary.x + vec3f{c} * bary.y;
+    const auto world = transform_vector(instance.object_to_world, t);
+    return interaction::mapped_shading_normal(ng, ns, world, a.w * orientation * instance.normal_y_sign, local);
 }
 
 // 色変換はサンプラが行う．アルファには色変換を適用しない

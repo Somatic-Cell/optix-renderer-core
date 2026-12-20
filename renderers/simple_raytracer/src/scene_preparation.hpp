@@ -32,16 +32,20 @@ inline std::optional<std::string> direct_lighting_unavailable_reason(const scene
     {
         const auto& material = source.materials[instance.material_index];
         const auto prefix = "Material '" + material.name + "': ";
-        if (material.requires_override || material.metallic_roughness || material.normal_scale != 1.0f
-            || !material.textures.empty() || instance.uses_vertex_colors)
+        const bool mapped = material.textures.size() == 1
+            && material.textures.front().semantic == scene::TextureSemantic::normal;
+        if (material.requires_override || material.metallic_roughness || instance.uses_vertex_colors
+            || (!mapped && (!material.textures.empty() || material.normal_scale != 1.0f)))
         {
             auto reason = material.import_diagnostic;
             if (!material.textures.empty() && reason.empty()) reason = "textures";
             if (instance.uses_vertex_colors)
                 reason += (reason.empty() ? "" : ", ") + std::string("vertex colors");
-            return prefix + "direct lighting requires an explicit constant Lambert override"
+            return prefix + "direct lighting requires a Lambert material or an explicit Lambert preview"
                 + (reason.empty() ? "" : " (" + reason + ")");
         }
+        if (!std::isfinite(material.normal_scale))
+            return prefix + "normal scale must be finite";
         const auto r = material.reflectance;
         if (!is_all_finite(r) || r.x < 0 || r.y < 0 || r.z < 0 || r.x > 1 || r.y > 1 || r.z > 1)
             return prefix + "reflectance must be finite and in [0, 1]";

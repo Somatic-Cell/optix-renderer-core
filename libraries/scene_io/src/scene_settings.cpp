@@ -104,10 +104,11 @@ struct ModelCodec
     }
 };
 
-constexpr std::array<std::pair<std::string_view, MaterialMode>, 3> material_modes{{
+constexpr std::array<std::pair<std::string_view, MaterialMode>, 4> material_modes{{
     {"imported", MaterialMode::imported},
     {"opaque_base_color_lambert", MaterialMode::opaque_base_color_lambert},
-    {"base_color_lambert", MaterialMode::base_color_lambert}
+    {"base_color_lambert", MaterialMode::base_color_lambert},
+    {"normal_mapped_lambert", MaterialMode::normal_mapped_lambert}
 }};
 
 struct InstanceCodec
@@ -119,6 +120,7 @@ struct InstanceCodec
         fields.required("model", value.model);
         fields.field("material_overrides", value.material_overrides);
         fields.field("material_mode", value.material_mode, config_io::JsonEnumCodec{material_modes});
+        fields.field("flip_normal_y", value.flip_normal_y);
 
         vec3f translation{}, scale{1.0f};
         fields.field("translation", translation, config_io::JsonVector3Codec{});
@@ -147,6 +149,8 @@ struct InstanceCodec
             fields.field("material_overrides", value.material_overrides);
         if (value.material_mode != MaterialMode::imported)
             fields.field("material_mode", value.material_mode, config_io::JsonEnumCodec{material_modes});
+        if (value.flip_normal_y)
+            fields.field("flip_normal_y", value.flip_normal_y);
         return fields.take();
     }
 };

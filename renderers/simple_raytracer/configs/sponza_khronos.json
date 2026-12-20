@@ -29,7 +29,7 @@
       {
         "id": "sponza",
         "model": "atrium",
-        "material_mode": "base_color_lambert"
+        "material_mode": "normal_mapped_lambert"
       },
       {
         "id": "area_light",

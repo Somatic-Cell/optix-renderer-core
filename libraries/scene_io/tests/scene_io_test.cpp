@@ -306,16 +306,25 @@ void check_masked_base_color_preview()
             {"id": "masked", "model": "m", "material_mode": "base_color_lambert"},
             {"id": "opaque", "model": "m", "material_mode": "opaque_base_color_lambert"},
             {"id": "replaced", "model": "m", "material_mode": "base_color_lambert",
-             "material_overrides": {"pbr_panel": "fixed"}}
+             "material_overrides": {"pbr_panel": "fixed"}},
+            {"id": "mapped", "model": "m", "material_mode": "normal_mapped_lambert"},
+            {"id": "flipped", "model": "m", "material_mode": "normal_mapped_lambert", "flip_normal_y": true}
         ]
     })").get<scene_io::SceneSettings>();
-    require(Json(settings)["instances"][0]["material_mode"] == "base_color_lambert",
-        "マスクを保持するプレビュー指定が保存されません");
+    const auto saved = Json(settings);
+    require(saved["instances"][0]["material_mode"] == "base_color_lambert"
+        && saved["instances"][3]["material_mode"] == "normal_mapped_lambert"
+        && saved["instances"][4]["flip_normal_y"] == true,
+        "マスクと法線マップを保持するプレビュー指定が保存されません");
     scene_io::resolve_model_paths(settings, mesh_data_directory);
     const auto scene = scene_io::build_scene(settings);
     const auto& instances = scene.geometry.instances;
-    require(instances.size() == 6 && instances[0].material_index == instances[1].material_index,
+    require(instances.size() == 10 && instances[0].material_index == instances[1].material_index
+        && instances[6].material_index == instances[7].material_index
+        && instances[6].material_index == instances[8].material_index,
         "同じ変換モードの材質が共有されていません");
+    require(!instances[6].flip_normal_y && instances[8].flip_normal_y,
+        "法線マップの Y 規約を配置ごとに指定できません");
     const auto& masked = scene.materials.at(instances[0].material_index);
     const auto& opaque = scene.materials.at(instances[2].material_index);
     require(masked.alpha_mode == renderer::scene::AlphaMode::mask && masked.double_sided
@@ -328,6 +337,15 @@ void check_masked_base_color_preview()
         "不透明プレビューとマスク付きプレビューが混同されています");
     require(scene.materials.at(instances[4].material_index).name == "fixed",
         "マスク付きプレビューよりも個別の材質指定が優先されていません");
+    const auto& mapped = scene.materials.at(instances[6].material_index);
+    require(mapped.alpha_mode == masked.alpha_mode && mapped.alpha == masked.alpha
+        && mapped.alpha_cutoff == masked.alpha_cutoff && mapped.double_sided
+        && mapped.base_color_texture == masked.base_color_texture && !mapped.metallic_roughness
+        && !mapped.requires_override && mapped.textures.size() == 1
+        && mapped.source_file == (mesh_data_directory / "material_instances.gltf").lexically_normal()
+        && mapped.textures[0].semantic == renderer::scene::TextureSemantic::normal
+        && mapped.textures[0].source == "normal.png" && std::abs(mapped.normal_scale - 0.6f) < 1e-6f,
+        "接空間法線マップと強度を保持した Lambert 材質に変換できません");
 }
 
 void check_external_scene()

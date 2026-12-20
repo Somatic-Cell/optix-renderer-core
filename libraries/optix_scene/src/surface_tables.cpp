@@ -51,7 +51,7 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
         result.roughness = material.metallic_roughness->roughness;
     }
 
-    // 明示的な Lambert プレビューでは変換済みの基底色だけが渡される．
+    // Lambert プレビューの基底色はパスを解決済み．法線マップは元の参照を使う．
     if (!material.base_color_texture.empty())
         bind_base_color(result, cache.load(material.base_color_texture, Usage::color));
 
@@ -71,6 +71,7 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
             break;
         case TextureSemantic::normal:
         {
+            if (material.normal_scale == 0.0f) break;
             const auto map = load(result.normal_texture, Usage::data);
             if (map.channels < 2)
                 throw std::invalid_argument("Normal map requires at least two channels: " + ref.source);
@@ -205,11 +206,21 @@ void SurfaceTables::upload(
     for (std::size_t i = 0; i < instances.size(); ++i)
     {
         const auto& input = instances[i];
+        const auto material = remap.empty() ? input.material_index : remap[input.material_index];
+        float normal_y_sign = 1.0f;
+        if (!remap.empty() && materials[material].normal_texture)
+        {
+            // 行列式が float の表現範囲を超えても，符号を CPU で一度だけ求める．
+            const auto linear = cuda_render_math::matrix_cast<double>(input.object_to_world.linear);
+            const bool mirrored = cuda_render_math::determinant(linear) < 0;
+            normal_y_sign = mirrored != input.flip_normal_y ? -1.0f : 1.0f;
+        }
         const InstanceData instance{
             input.object_to_world,
             cuda_render_math::inverse(input.object_to_world),
             input.mesh_index,
-            remap.empty() ? input.material_index : remap[input.material_index]
+            material,
+            normal_y_sign
         };
         std::memcpy(dest + instance_offset + i * sizeof(InstanceData), &instance, sizeof(instance));
     }

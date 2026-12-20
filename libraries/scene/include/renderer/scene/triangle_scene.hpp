@@ -30,6 +30,7 @@ struct MeshInstance
     std::uint32_t material_index{};
     std::string name{};
     bool uses_vertex_colors = false;
+    bool flip_normal_y = false; // 画像の上下反転とは独立した，接空間の Y 成分の反転
 };
 
 struct TriangleScene

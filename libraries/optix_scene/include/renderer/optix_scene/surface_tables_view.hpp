@@ -15,6 +15,7 @@ struct InstanceData
     cuda_render_math::affine_transform3f world_to_object;
     std::uint32_t               mesh_index{};
     std::uint32_t               material_index{};
+    float                       normal_y_sign = 1.0f; // 配置の鏡映と法線マップの Y 規約を合成した符号
 };
 
 struct SurfaceTablesView

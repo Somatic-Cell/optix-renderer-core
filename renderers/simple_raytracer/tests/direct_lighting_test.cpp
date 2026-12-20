@@ -10,6 +10,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -193,6 +194,36 @@ void check_alpha_mask(CUdevice device, const std::filesystem::path& module,
     check(false); // UV なし．閾値と等しい交点は残す．
 }
 
+void check_normal_map(CUdevice device, const std::filesystem::path& module,
+    const std::filesystem::path& image)
+{
+    auto source = scene();
+    // MikkTSpace で生成した接線を X 軸の鏡映と拡大で変換する．T = -X，B = +Y，N = +Z．
+    source.geometry.meshes[0].texcoords = {{0, 0}, {1, 0}, {0.5f, 1}};
+    source.geometry.instances[0].object_to_world.linear(0, 0) = -2;
+    auto& receiver = source.materials[0];
+    receiver.source_file = image;
+    receiver.textures.push_back({renderer::scene::TextureSemantic::normal, image.filename().string()});
+    receiver.normal_scale = 0.75f;
+
+    // rgba.png の RGB (64, 128, 255) を線形値で復号し，XY にだけ強度を掛ける．
+    const auto n = normalize(vec3f{127 * receiver.normal_scale, receiver.normal_scale, 255});
+    auto settings = options();
+    settings.visualization = rt::Visualization::shading_normal;
+    rt::RenderSession session(device, module, std::move(source), settings);
+    const auto ns = render(session);
+    const auto expected = n * 0.5f + vec3f{0.5f};
+    require(length(vec3f{ns.r, ns.g, ns.b} - expected) < 1e-4f,
+        "Incorrect mapped shading normal on a mirrored instance");
+    session.set_visualization(rt::Visualization::geometric_normal);
+    const auto ng = render(session);
+    require(ng.r == 0.5f && ng.g == 0.5f && ng.b == 1, "Normal map changed the geometric normal");
+
+    // 矩形光源全体が反射半球にあり，対称性により余弦の X，Y 成分の積分は 0 になる．
+    session.set_visualization(rt::Visualization::direct_lighting);
+    compare(render(session), n.z * reference_integral(1, 1));
+}
+
 void check_emission(CUdevice device, const std::filesystem::path& module)
 {
     auto source = scene();
@@ -262,7 +293,9 @@ int main(int argc, char** argv)
         const auto module = rt::module_path(u8"" RENDERER_MODULE_DIRECTORY);
         check_lights(device, module);
         check_self_occlusion(device, module);
-        check_alpha_mask(device, module, std::filesystem::absolute(argv[1]).lexically_normal());
+        const auto image = std::filesystem::absolute(argv[1]).lexically_normal();
+        check_alpha_mask(device, module, image);
+        check_normal_map(device, module, image);
         check_emission(device, module);
         check_rejection_and_empty_lights(device, module);
     }

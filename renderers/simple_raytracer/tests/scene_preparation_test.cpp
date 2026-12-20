@@ -84,6 +84,28 @@ void check_materials()
         .direct_lighting_unavailable_reason.has_value(), "未取り込みの光源を無視しています");
 }
 
+void check_normal_map()
+{
+    auto source = triangle();
+    auto& m = source.materials[0];
+    m.textures.push_back({scene::TextureSemantic::normal, "normal.png"});
+    const auto prepare = [&] { return rt::detail::prepare_scene(source, rt::Visualization::direct_lighting); };
+    m.normal_scale = 0;
+    require(!prepare().direct_lighting_unavailable_reason && source.geometry.meshes[0].tangents.empty(),
+        "強度 0 の法線マップに接線を要求しています");
+    m.normal_scale = 0.6f;
+    rejects(prepare); // UV0 がない
+    auto& mesh = source.geometry.meshes[0];
+    mesh.texcoords = {{0, 0}, {1, 0}, {0, 1}};
+    require(!prepare().direct_lighting_unavailable_reason && mesh.tangents.size() == 3,
+        "法線マップ付き Lambert の接線が準備されません");
+    m.normal_scale = (std::numeric_limits<float>::quiet_NaN)();
+    rejects(prepare);
+    m.normal_scale = 1;
+    m.textures.front().semantic = scene::TextureSemantic::height;
+    rejects(prepare);
+}
+
 void check_alpha_mask()
 {
     auto source = triangle();
@@ -159,6 +181,7 @@ int main(int argc, char** argv)
     {
         require(argc == 2, "配布シーンのパスを指定してください");
         check_materials();
+        check_normal_map();
         check_alpha_mask();
         check_geometry_and_distribution();
         check_shipped_scene(std::filesystem::absolute(argv[1]).lexically_normal());

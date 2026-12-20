@@ -22,7 +22,8 @@ enum class MaterialMode
 {
     imported,
     opaque_base_color_lambert, // 基底色のみを使い，常に不透明にする
-    base_color_lambert         // 基底色と MASK を使う．BLEND は未対応
+    base_color_lambert,        // 基底色と MASK を使う．BLEND は未対応
+    normal_mapped_lambert      // 基底色と MASK に加えて接空間法線マップを使う
 };
 
 // 一つのファイル内のノードをまとめて配置する
@@ -36,6 +37,7 @@ struct ModelInstance
     std::map<std::string, std::string, std::less<>> material_overrides;
     // 名前で上書きしなかった材質にだけ適用する
     MaterialMode material_mode = MaterialMode::imported;
+    bool flip_normal_y = false; // 接空間法線マップが -Y 規約のモデルで指定
 };
 
 struct NamedMaterial

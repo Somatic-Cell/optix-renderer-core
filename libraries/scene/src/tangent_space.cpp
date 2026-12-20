@@ -175,6 +175,7 @@ void prepare_tangents(Scene& scene)
     for (const auto& instance : scene.geometry.instances)
     {
         const auto& material = scene.materials[instance.material_index];
+        if (material.normal_scale == 0.0f) continue;
         for (const auto& map : material.textures)
         {
             if (map.semantic != TextureSemantic::normal) continue;

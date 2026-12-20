@@ -42,7 +42,7 @@ void check_append(std::size_t count, std::size_t additional)
     }
 }
 
-// 基底色を拡散反射率に使う．PBR と発光はどちらのプレビューにも引き継がない．
+// 基底色を拡散反射率に使う．Lambert プレビューでは PBR と発光は引き継がない．
 scene::Material base_color_lambert(const scene::Material& source, MaterialMode mode)
 {
     scene::Material result;
@@ -50,22 +50,35 @@ scene::Material base_color_lambert(const scene::Material& source, MaterialMode m
     result.reflectance = source.reflectance;
     result.source_file = source.source_file;
 
-    const bool preserve_mask = mode == MaterialMode::base_color_lambert;
+    const bool preserve_normal = mode == MaterialMode::normal_mapped_lambert;
+    const bool preserve_mask = mode == MaterialMode::base_color_lambert || preserve_normal;
     for (const auto& texture : source.textures)
     {
         if (preserve_mask && texture.semantic == scene::TextureSemantic::opacity)
             throw std::invalid_argument("Material '" + source.name
-                + "': base_color_lambert does not support separate opacity textures");
-        if (texture.semantic != scene::TextureSemantic::base_color) continue;
-        if (!result.base_color_texture.empty())
-            throw std::invalid_argument("Multiple base color textures are not supported");
-        result.base_color_texture = scene::external_texture_path(source, texture);
+                + "': Lambert preview does not support separate opacity textures");
+        if (texture.semantic == scene::TextureSemantic::base_color)
+        {
+            if (!result.base_color_texture.empty())
+                throw std::invalid_argument("Multiple base color textures are not supported");
+            result.base_color_texture = scene::external_texture_path(source, texture);
+        }
+        else if (preserve_normal && texture.semantic == scene::TextureSemantic::normal
+            && source.normal_scale != 0.0f)
+        {
+            if (!result.textures.empty())
+                throw std::invalid_argument("Material '" + source.name + "': multiple normal maps are not supported");
+            // 接線生成と GPU 転送では元のテクスチャ参照を使う．ここでパスと UV の条件を確認する．
+            static_cast<void>(scene::external_texture_path(source, texture));
+            result.textures.push_back(texture);
+            result.normal_scale = source.normal_scale;
+        }
     }
 
     if (preserve_mask)
     {
         if (source.alpha_mode == scene::AlphaMode::blend)
-            throw std::invalid_argument("Material '" + source.name + "': base_color_lambert does not support BLEND");
+            throw std::invalid_argument("Material '" + source.name + "': Lambert preview does not support BLEND");
         result.double_sided = source.double_sided;
         if (source.alpha_mode == scene::AlphaMode::mask)
         {
@@ -195,6 +208,7 @@ scene::Scene build_scene(const SceneSettings& settings)
         for (const auto& source : model.instances)
         {
             auto instance = source;
+            instance.flip_normal_y = placement.flip_normal_y;
             instance.mesh_index += model.mesh_offset;
             instance.material_index += model.material_offset;
             const auto replacement = replacements.find(source.material_index);
@@ -215,10 +229,11 @@ scene::Scene build_scene(const SceneSettings& settings)
                         result.materials[instance.material_index], placement.material_mode));
                 }
                 instance.material_index = entry->second;
-                if (!result.materials[instance.material_index].base_color_texture.empty()
+                const auto& material = result.materials[instance.material_index];
+                if ((!material.base_color_texture.empty() || !material.textures.empty())
                     && result.geometry.meshes[instance.mesh_index].texcoords.empty())
                     throw std::invalid_argument("Instance '" + placement.id + "/" + source.name
-                        + "' has a base color texture but no UV0");
+                        + "' has a texture but no UV0");
                 instance.uses_vertex_colors = false;
             }
 

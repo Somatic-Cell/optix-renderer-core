@@ -11,6 +11,7 @@ target_include_directories(renderer_optix_scene PUBLIC "${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(renderer_optix_scene PUBLIC 
     renderer::scene 
     renderer::texture
+    renderer::interaction
     renderer::optix_backend 
     renderer::emitter_sampling
 )

@@ -169,4 +169,3 @@ add_subdirectory(
     "${CMAKE_CURRENT_BINARY_DIR}/json-build"
     EXCLUDE_FROM_ALL
 )
-

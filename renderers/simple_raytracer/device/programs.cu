@@ -101,24 +101,12 @@ __device__ vec3f light_position(
     return {component(0, t.translation.x), component(1, t.translation.y), component(2, t.translation.z)};
 }
 
-// Lambert では基底色だけを評価する．定数のときは頂点属性も参照しない．
-__device__ vec3f surface_reflectance(const optix_scene::InstanceData& instance,
-    unsigned int primitive, float2 bary)
-{
-    const auto& tables = params.surfaces;
-    const auto& m = tables.materials[instance.material_index];
-    if (!m.base_color_texture) return m.reflectance;
-
-    const auto uv = optix_scene::device::texture_coordinates(tables, instance.mesh_index, primitive, bary);
-    const auto c = optix_scene::device::base_color(m, uv, 0.0f);
-    return {c.x, c.y, c.z};
-}
-
 __device__ vec3f direct_lighting_at(
     const interaction::SurfaceInteraction& surface,
     vec3f wo,
     TriangleId source,
-    float2 bary,
+    const optix_scene::MaterialData& data,
+    vec2f uv,
     float normal_offset,
     std::uint64_t pixel_index
 )
@@ -126,8 +114,8 @@ __device__ vec3f direct_lighting_at(
     if (params.lights.count == 0) return {};
 
     // 同じ交点の全光源サンプルで反射率を共有する．
-    const auto& receiver = params.surfaces.instances[source.instance];
-    const bsdf::Lambert material{surface_reflectance(receiver, source.primitive, bary)};
+    const auto color = optix_scene::device::base_color(data, uv, 0.0f);
+    const bsdf::Lambert material{{color.x, color.y, color.z}};
 
     const float cos_o = dot(surface.shading_normal, wo);
 
@@ -270,14 +258,33 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
     unsigned int px{}, py{}, pz{}, gx{}, gy{}, gz{}, nx{}, ny{}, nz{}, offset{};
     optixInvoke(px, py, pz, gx, gy, gz, nx, ny, nz, offset);
     const vec3f ng{__uint_as_float(gx), __uint_as_float(gy), __uint_as_float(gz)};
-    const vec3f ns{__uint_as_float(nx), __uint_as_float(ny), __uint_as_float(nz)};
     if (params.visualization == Visualization::geometric_normal) return ng * 0.5f + vec3f{0.5f};
+
+    vec3f ns{__uint_as_float(nx), __uint_as_float(ny), __uint_as_float(nz)};
+    // 頂点法線を幾何法線の半球に揃えるとき，従法線の向きは保持する．
+    const float orientation = dot(ns, ng) < 0.0f ? -1.0f : 1.0f;
+    ns *= orientation;
+    const auto& tables = params.surfaces;
+    if (!tables.materials) return ns * 0.5f + vec3f{0.5f};
+    const auto& data = tables.materials[instance.material_index];
+    const bool mapped = data.normal_texture != 0;
+    vec2f uv{};
+    if (mapped || (params.visualization == Visualization::direct_lighting && data.base_color_texture))
+    {
+        const auto* face = tables.meshes[instance.mesh_index].vertex_indices + 3ull * hit.primitive;
+        uv = optix_scene::device::texture_coordinates(tables.texcoords[instance.mesh_index], face, bary);
+        if (mapped)
+        {
+            const auto local = optix_scene::device::tangent_space_normal(data, uv, 0.0f);
+            ns = optix_scene::device::mapped_normal(tables, instance, face, bary, ng, ns, orientation, local);
+        }
+    }
     if (params.visualization == Visualization::shading_normal) return ns * 0.5f + vec3f{0.5f};
     const interaction::SurfaceInteraction surface{
         {__uint_as_float(px), __uint_as_float(py), __uint_as_float(pz)}, ng, ns};
-    const auto le = params.surfaces.materials[instance.material_index].emission.eval(ng, -ray.direction);
+    const auto le = data.emission.eval(ng, -ray.direction);
     // 発光する表面も，同じ材質に設定された反射率で直接照明を反射する．
-    return le + direct_lighting_at(surface, -ray.direction, hit, bary, __uint_as_float(offset), pixel_index);
+    return le + direct_lighting_at(surface, -ray.direction, hit, data, uv, __uint_as_float(offset), pixel_index);
 }
 } // namespace
 
@@ -306,14 +313,14 @@ extern "C" __global__ void __closesthit__triangle()
         mesh.positions[face[1]], mesh.positions[face[2]], mesh.geometric_normals[primitive],
         params.visualization == Visualization::direct_lighting && params.direct.shadows);
     auto normal = hit.normal;
-    if (mesh.shading_normals)
+    if (mesh.shading_normals && params.visualization != Visualization::geometric_normal)
     {
         const auto uv = optixGetTriangleBarycentrics();
         const auto local = mesh.shading_normals[face[0]] * (1.0f - uv.x - uv.y)
             + mesh.shading_normals[face[1]] * uv.x + mesh.shading_normals[face[2]] * uv.y;
         const auto world = cuda_interop::from_cuda(optixTransformNormalFromObjectToWorldSpace(cuda_interop::to_cuda(local)));
         vec3f candidate{};
-        if (try_normalize(world, candidate)) normal = dot(candidate, hit.normal) >= 0.0f ? candidate : -candidate;
+        if (try_normalize(world, candidate)) normal = candidate;
     }
     optixSetPayload_0(__float_as_uint(hit.position.x));
     optixSetPayload_1(__float_as_uint(hit.position.y));
