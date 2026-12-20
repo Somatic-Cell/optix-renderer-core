@@ -75,7 +75,7 @@ void check_materials()
     require(rt::detail::prepare_scene(source, rt::Visualization::shading_normal)
         .direct_lighting_unavailable_reason.has_value(), "未対応の頂点色を無視しています");
     source = triangle();
-    source.materials[0].textures.push_back({"base_color", "albedo.png", 0});
+    source.materials[0].textures.push_back({scene::TextureSemantic::base_color, "albedo.png"});
     require(rt::detail::prepare_scene(source, rt::Visualization::mesh_id)
         .direct_lighting_unavailable_reason.has_value(), "未対応のテクスチャを無視しています");
     source = triangle();

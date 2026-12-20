@@ -55,16 +55,21 @@
           0.2,
           0.4,
           0.6,
-          1
+          0.8
         ],
-        "metallicFactor": 0,
-        "roughnessFactor": 1
+        "metallicFactor": 0.25,
+        "roughnessFactor": 0.7,
+        "baseColorTexture": { "index": 0 },
+        "metallicRoughnessTexture": { "index": 1 }
       },
       "emissiveFactor": [
         0.4,
         0.2,
         0.1
       ],
+      "normalTexture": { "index": 2, "scale": 0.6 },
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.35,
       "doubleSided": true,
       "extensions": {
         "KHR_materials_emissive_strength": {
@@ -72,6 +77,16 @@
         }
       }
     }
+  ],
+  "textures": [
+    { "source": 0 },
+    { "source": 1 },
+    { "source": 2 }
+  ],
+  "images": [
+    { "uri": "albedo.png" },
+    { "uri": "orm.png" },
+    { "uri": "normal.png" }
   ],
   "extensionsUsed": [
     "KHR_materials_emissive_strength"

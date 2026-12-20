@@ -13,4 +13,6 @@ newmtl textured
 Kd 0.7 0.7 0.7
 Ks 0 0 0
 map_Kd checker.png
+map_Pr roughness.png
+map_Pm metallic.png
 illum 1

@@ -50,9 +50,9 @@ scene::Material opaque_base_color_lambert(const scene::Material& source)
     result.source_file = source.source_file;
     for (const auto& texture : source.textures)
     {
-        if (!texture.is_base_color) continue;
+        if (texture.semantic != scene::TextureSemantic::base_color) continue;
         const auto& file = texture.source;
-        if (file.empty() || file.starts_with('*') || file.starts_with("data:")
+        if (texture.embedded || file.empty() || file.starts_with('*') || file.starts_with("data:")
             || file.find("://") != std::string::npos)
             throw std::invalid_argument("opaque_base_color_lambert requires an external image file");
         if (!result.base_color_texture.empty() || texture.uv_set != 0 || !texture.uses_untransformed_repeat_uv)

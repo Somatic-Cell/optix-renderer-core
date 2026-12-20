@@ -174,7 +174,11 @@ void check_validation()
     settings = {};
     reject([&] { static_cast<void>(scene_io::build_scene(settings)); }, "at least one");
     settings = lamp_settings().get<scene_io::SceneSettings>();
-    settings.materials[0].material.textures.push_back({"base_color", "ignored.png", 0});
+    auto& material = settings.materials[0].material;
+    material.metallic_roughness.emplace();
+    reject([&] { static_cast<void>(Json(settings)); }, "constant Lambert");
+    material.metallic_roughness.reset();
+    material.textures.push_back({renderer::scene::TextureSemantic::base_color, "ignored.png"});
     reject([&] { static_cast<void>(Json(settings)); }, "constant Lambert");
 
     settings = lamp_settings().get<scene_io::SceneSettings>();

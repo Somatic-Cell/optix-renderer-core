@@ -16,7 +16,10 @@ block()
         "${renderer_BINARY_DIR}/assimp-build" EXCLUDE_FROM_ALL)
 endblock()
 
-add_library(renderer_mesh_io STATIC src/load_triangle_scene.cpp)
+add_library(renderer_mesh_io STATIC
+    src/load_triangle_scene.cpp
+    src/read_material.cpp
+)
 add_library(renderer::mesh_io ALIAS renderer_mesh_io)
 renderer_configure_host(renderer_mesh_io)
 

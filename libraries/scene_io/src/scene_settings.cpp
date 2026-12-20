@@ -211,10 +211,12 @@ void validate_scene_settings(const SceneSettings& value)
         validate_name(material.id, prefix + ".id");
         if (!materials.insert(material.id).second)
             throw std::invalid_argument(prefix + ".id: duplicate material '" + material.id + "'");
-        validate_color(material.material.reflectance, true, prefix + ".reflectance");
-        validate_color(material.material.emission, false, prefix + ".emission");
-        if (material.material.requires_override || !material.material.textures.empty()
-            || !material.material.base_color_texture.empty())
+        const auto& definition = material.material;
+        validate_color(definition.reflectance, true, prefix + ".reflectance");
+        validate_color(definition.emission, false, prefix + ".emission");
+        if (definition.requires_override || definition.has_non_lambert_parameters()
+            || definition.double_sided || !definition.textures.empty()
+            || !definition.base_color_texture.empty())
             throw std::invalid_argument(prefix + ": scene overrides must be constant Lambert materials");
     }
     for (std::size_t i = 0; i < value.instances.size(); ++i)

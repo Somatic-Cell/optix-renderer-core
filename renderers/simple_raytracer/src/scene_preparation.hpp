@@ -30,7 +30,8 @@ inline std::optional<std::string> direct_lighting_unavailable_reason(const scene
     {
         const auto& material = source.materials[instance.material_index];
         const auto prefix = "Material '" + material.name + "': ";
-        if (material.requires_override || !material.textures.empty() || instance.uses_vertex_colors)
+        if (material.requires_override || material.has_non_lambert_parameters()
+            || !material.textures.empty() || instance.uses_vertex_colors)
         {
             auto reason = material.import_diagnostic;
             if (!material.textures.empty() && reason.empty()) reason = "textures";
