@@ -1,8 +1,10 @@
 #include <renderer/optix_scene/surface_tables.hpp>
 #include <renderer/scene/texture_path.hpp>
 
+#include <array>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -29,11 +31,53 @@ ScalarChannel scalar_channel(const scene::TextureReference& ref, texture::Textur
 {
     if (static_cast<unsigned int>(ref.channel) >= map.channels)
         throw std::invalid_argument("Missing scalar texture channel: " + ref.source);
-    return {ref.channel, static_cast<std::uint8_t>(map.channels)};
+    return {ref.channel, map.channels};
+}
+
+// 同じ画像を色，法線，単独のスカラーとして使う材質が出揃ってから，
+// 独立した 2 画像を一組にできるか決める．配置数に比例する表は作らない．
+struct ScalarPair
+{
+    std::filesystem::path metallic, roughness;
+    const scene::TextureReference& m;
+    const scene::TextureReference& r;
+    std::uint32_t slot;
+};
+
+void bind_pairs(std::span<const ScalarPair> pairs, std::span<MaterialData> materials,
+    texture::TextureCache& cache)
+{
+    // 別の組でも使う原画像を複製しない．同じ組の再利用は許可する．
+    std::map<std::filesystem::path, const ScalarPair*> owner;
+    for (const auto& pair : pairs)
+    {
+        for (const auto* path : {&pair.metallic, &pair.roughness})
+        {
+            auto& first = owner.try_emplace(*path, &pair).first->second;
+            if (first && (first->metallic != pair.metallic || first->roughness != pair.roughness
+                || first->m.channel != pair.m.channel || first->r.channel != pair.r.channel))
+                first = nullptr;
+        }
+    }
+    for (const auto& pair : pairs)
+    {
+        const auto [m, r] = owner.at(pair.metallic) && owner.at(pair.roughness)
+            ? cache.load_data_pair(pair.metallic, static_cast<unsigned int>(pair.m.channel),
+                                   pair.roughness, static_cast<unsigned int>(pair.r.channel))
+            : std::array{cache.load(pair.metallic, Usage::data), cache.load(pair.roughness, Usage::data)};
+        auto& result = materials[pair.slot];
+        result.metallic_texture = m.handle;
+        result.roughness_texture = r.handle;
+        result.shared_metallic_roughness = m.handle == r.handle;
+        result.metallic_channel = result.shared_metallic_roughness
+            ? ScalarChannel{scene::TextureChannel::red, 2} : scalar_channel(pair.m, m);
+        result.roughness_channel = result.shared_metallic_roughness
+            ? ScalarChannel{scene::TextureChannel::green, 2} : scalar_channel(pair.r, r);
+    }
 }
 
 MaterialData prepare_material(const scene::Material& material, std::uint32_t index,
-    texture::TextureCache& cache)
+    texture::TextureCache& cache, std::uint32_t slot, std::vector<ScalarPair>& pairs)
 {
     MaterialData result{};
     result.source_index = index;
@@ -46,15 +90,20 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
     result.double_sided = material.double_sided;
     if (material.metallic_roughness)
     {
-        result.has_metallic_roughness = true;
-        result.metallic = material.metallic_roughness->metallic;
-        result.roughness = material.metallic_roughness->roughness;
+        const auto& mr = *material.metallic_roughness;
+        if (!mr.valid())
+            throw std::invalid_argument("Invalid metallic-roughness parameters: " + material.name);
+        result.model = scene::MaterialModel::metallic_roughness;
+        result.metallic = mr.metallic;
+        result.roughness = {mr.roughness, mr.roughness_y.value_or(mr.roughness)};
     }
 
-    // Lambert プレビューの基底色はパスを解決済み．法線マップは元の参照を使う．
+    // 明示的な材質変換では基底色のパスを解決済み．
     if (!material.base_color_texture.empty())
         bind_base_color(result, cache.load(material.base_color_texture, Usage::color));
 
+    const scene::TextureReference* metallic = nullptr;
+    const scene::TextureReference* roughness = nullptr;
     for (const auto& ref : material.textures)
     {
         const auto load = [&](std::uint64_t bound, Usage usage)
@@ -81,20 +130,13 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
             break;
         }
         case TextureSemantic::metallic:
-        {
-            const auto map = load(result.metallic_texture, Usage::data);
-            result.metallic_texture = map.handle;
-            result.metallic_channel = scalar_channel(ref, map);
-            if (!material.metallic_roughness) result.metallic = 1.0f;
-            result.has_metallic_roughness = true;
-            break;
-        }
         case TextureSemantic::roughness:
         {
-            const auto map = load(result.roughness_texture, Usage::data);
-            result.roughness_texture = map.handle;
-            result.roughness_channel = scalar_channel(ref, map);
-            result.has_metallic_roughness = true;
+            auto& input = ref.semantic == TextureSemantic::metallic ? metallic : roughness;
+            if (input)
+                throw std::invalid_argument("Multiple textures for the same input: " + ref.source);
+            input = &ref;
+            result.model = scene::MaterialModel::metallic_roughness;
             break;
         }
         default:
@@ -102,9 +144,33 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
         }
     }
 
-    // ここまでの参照はすべて同じ UV0．サンプラも同一なら一度のフェッチで両成分を得る
-    result.shared_metallic_roughness = result.metallic_texture != 0
-        && result.metallic_texture == result.roughness_texture;
+    if (!metallic && !roughness) return result;
+    if (metallic && !material.metallic_roughness) result.metallic = 1.0f;
+    const auto path = [&](const scene::TextureReference* ref) {
+        return ref ? std::filesystem::absolute(scene::external_texture_path(material, *ref)).lexically_normal()
+                   : std::filesystem::path{};
+    };
+    const auto m = path(metallic);
+    const auto r = path(roughness);
+    if (metallic && roughness && m != r)
+    {
+        pairs.push_back({m, r, *metallic, *roughness, slot});
+        return result;
+    }
+
+    // 既存の ORM などは元のチャネル配置のまま一度だけ取得する．
+    const auto map = cache.load(metallic ? m : r, Usage::data);
+    if (metallic)
+    {
+        result.metallic_texture = map.handle;
+        result.metallic_channel = scalar_channel(*metallic, map);
+    }
+    if (roughness)
+    {
+        result.roughness_texture = map.handle;
+        result.roughness_channel = scalar_channel(*roughness, map);
+    }
+    result.shared_metallic_roughness = metallic && roughness;
     return result;
 }
 
@@ -140,6 +206,7 @@ void SurfaceTables::upload(
         constexpr auto unused = (std::numeric_limits<std::uint32_t>::max)();
         remap.resize(scene.materials.size(), unused);
         textures_.emplace(stream.context());
+        std::vector<ScalarPair> pairs;
         for (const auto& instance : instances)
         {
             const auto source = instance.material_index;
@@ -147,15 +214,19 @@ void SurfaceTables::upload(
             if (slot == unused)
             {
                 slot = static_cast<std::uint32_t>(materials.size());
-                materials.push_back(prepare_material(scene.materials[source], source, *textures_));
+                materials.push_back(prepare_material(scene.materials[source], source, *textures_, slot, pairs));
             }
+        }
+        bind_pairs(pairs, materials, *textures_);
 
-            if (!uses_uv(materials[slot])) continue;
-            if (texcoords.empty()) texcoords.resize(meshes.size());
+        for (const auto& instance : instances)
+        {
+            const auto& material = materials[remap[instance.material_index]];
             const auto index = instance.mesh_index;
             const auto& mesh = scene.geometry.meshes[index];
-            if (!texcoords[index])
+            if (uses_uv(material) && (texcoords.empty() || !texcoords[index]))
             {
+                if (texcoords.empty()) texcoords.resize(meshes.size());
                 const auto uv = std::span(mesh.texcoords);
                 if (uv.size() != meshes[index].vertex_count)
                     throw std::invalid_argument("Textured mesh requires UV0: " + instance.name);
@@ -164,12 +235,12 @@ void SurfaceTables::upload(
             }
 
             // 同じメッシュの後続の配置で初めて法線マップを使うことがある．
-            if (!materials[slot].normal_texture) continue;
+            if (!material.normal_texture && material.roughness.x == material.roughness.y) continue;
             if (tangents.empty()) tangents.resize(meshes.size());
             if (tangents[index]) continue;
             const auto t = std::span(mesh.tangents);
             if (t.size() != meshes[index].vertex_count)
-                throw std::invalid_argument("Normal-mapped mesh requires vertex tangents: " + instance.name);
+                throw std::invalid_argument("Material requires vertex tangents: " + instance.name);
             tangents[index] = t.data();
             tangent_bytes += t.size_bytes();
         }

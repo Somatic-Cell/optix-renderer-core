@@ -39,7 +39,21 @@ struct TextureReference
 struct MetallicRoughness
 {
     float metallic  = 0.0f;
-    float roughness = 1.0f; // マイクロファセット分布のパラメータへの変換は BSDF 側で行う
+    // 接線，従法線方向の知覚的粗さ．Y の省略時は両軸で同じ値を使う．
+    // 粗さマップは両軸に共通で，分布のパラメータへの変換は BSDF 側で行う．
+    float roughness = 1.0f;
+    std::optional<float> roughness_y{};
+
+    [[nodiscard]] bool valid() const noexcept
+    {
+        const auto unit = [](float x) { return x >= 0.0f && x <= 1.0f; };
+        return unit(metallic) && unit(roughness) && (!roughness_y || unit(*roughness_y));
+    }
+
+    [[nodiscard]] bool anisotropic() const noexcept
+    {
+        return roughness_y && *roughness_y != roughness;
+    }
 };
 
 struct Material
@@ -56,7 +70,7 @@ struct Material
     std::vector<TextureReference> textures;
     std::filesystem::path source_file{};
 
-    // Lambert へ明示的に変換した材質の反射率マップ．空なら定数の reflectance のみを使う．
+    // 明示的に変換した材質の基底色マップ．空なら定数の reflectance のみを使う．
     std::filesystem::path base_color_texture{};
 
     std::optional<MetallicRoughness> metallic_roughness;
@@ -66,10 +80,10 @@ struct Material
     AlphaMode alpha_mode = AlphaMode::opaque;
     bool double_sided = false;
 
-    // 現在の Lambert 評価や JSON の上書きで失われるパラメータを検出する．
-    [[nodiscard]] bool has_non_lambert_parameters() const noexcept
+    // 定数材質の JSON では扱わないマップ強度と透過の設定を検出する．
+    [[nodiscard]] bool has_non_constant_parameters() const noexcept
     {
-        return metallic_roughness.has_value() || normal_scale != 1.0f
+        return normal_scale != 1.0f
             || alpha != 1.0f || alpha_cutoff != 0.5f || alpha_mode != AlphaMode::opaque;
     }
 };

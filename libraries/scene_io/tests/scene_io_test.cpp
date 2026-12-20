@@ -175,8 +175,8 @@ void check_validation()
     reject([&] { static_cast<void>(scene_io::build_scene(settings)); }, "at least one");
     settings = lamp_settings().get<scene_io::SceneSettings>();
     auto& material = settings.materials[0].material;
-    material.metallic_roughness.emplace();
-    reject([&] { static_cast<void>(Json(settings)); }, "constant Lambert");
+    material.metallic_roughness.emplace().roughness_y = 1.1f;
+    reject([&] { static_cast<void>(Json(settings)); }, "roughness_y");
     material.metallic_roughness.reset();
     material.textures.push_back({renderer::scene::TextureSemantic::base_color, "ignored.png"});
     reject([&] { static_cast<void>(Json(settings)); }, "constant Lambert");
@@ -308,7 +308,8 @@ void check_masked_base_color_preview()
             {"id": "replaced", "model": "m", "material_mode": "base_color_lambert",
              "material_overrides": {"pbr_panel": "fixed"}},
             {"id": "mapped", "model": "m", "material_mode": "normal_mapped_lambert"},
-            {"id": "flipped", "model": "m", "material_mode": "normal_mapped_lambert", "flip_normal_y": true}
+            {"id": "flipped", "model": "m", "material_mode": "normal_mapped_lambert", "flip_normal_y": true},
+            {"id": "mr", "model": "m", "material_mode": "metallic_roughness"}
         ]
     })").get<scene_io::SceneSettings>();
     const auto saved = Json(settings);
@@ -319,7 +320,7 @@ void check_masked_base_color_preview()
     scene_io::resolve_model_paths(settings, mesh_data_directory);
     const auto scene = scene_io::build_scene(settings);
     const auto& instances = scene.geometry.instances;
-    require(instances.size() == 10 && instances[0].material_index == instances[1].material_index
+    require(instances.size() == 12 && instances[0].material_index == instances[1].material_index
         && instances[6].material_index == instances[7].material_index
         && instances[6].material_index == instances[8].material_index,
         "同じ変換モードの材質が共有されていません");
@@ -346,6 +347,29 @@ void check_masked_base_color_preview()
         && mapped.textures[0].semantic == renderer::scene::TextureSemantic::normal
         && mapped.textures[0].source == "normal.png" && std::abs(mapped.normal_scale - 0.6f) < 1e-6f,
         "接空間法線マップと強度を保持した Lambert 材質に変換できません");
+    const auto& mr = scene.materials.at(instances[10].material_index);
+    require(saved["instances"][5]["material_mode"] == "metallic_roughness"
+        && mr.metallic_roughness && mr.metallic_roughness->metallic == 0.25f
+        && std::abs(mr.metallic_roughness->roughness - 0.7f) < 1e-6f && !mr.metallic_roughness->roughness_y
+        && mr.textures.size() == 3 && mr.base_color_texture == mapped.base_color_texture
+        && mr.alpha_mode == mapped.alpha_mode && mr.normal_scale == mapped.normal_scale
+        && mr.emission.x > 0 && mr.two_sided_emission && !mr.requires_override,
+        "金属度と粗さの変換時に係数，マップ，マスクまたは発光が失われました");
+}
+
+void check_metallic_roughness_override()
+{
+    auto document = lamp_settings();
+    document["materials"][0] = {{"id", "off"}, {"type", "metallic_roughness"},
+        {"base_color", {0.5, 0.25, 1.0}}, {"metallic", 1.0}, {"roughness", 0.25}, {"roughness_y", 0.75}};
+    const auto saved = Json(document.get<scene_io::SceneSettings>());
+    auto settings = saved.get<scene_io::SceneSettings>();
+    scene_io::resolve_model_paths(settings, data_directory);
+    const auto scene = scene_io::build_scene(settings);
+    const auto& material = scene.materials.front();
+    require(material.reflectance.x == 0.5f && material.metallic_roughness
+        && material.metallic_roughness->metallic == 1.0f && material.metallic_roughness->roughness == 0.25f
+        && material.metallic_roughness->roughness_y == 0.75f, "異方性材質の読み書きに失敗しました");
 }
 
 void check_external_scene()
@@ -373,6 +397,7 @@ int main()
         check_vertex_color_override();
         check_base_color_preview();
         check_masked_base_color_preview();
+        check_metallic_roughness_override();
     }
     catch (const std::exception& error)
     {

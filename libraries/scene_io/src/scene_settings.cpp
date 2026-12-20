@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace renderer::scene_io
@@ -104,11 +105,12 @@ struct ModelCodec
     }
 };
 
-constexpr std::array<std::pair<std::string_view, MaterialMode>, 4> material_modes{{
+constexpr std::array<std::pair<std::string_view, MaterialMode>, 5> material_modes{{
     {"imported", MaterialMode::imported},
     {"opaque_base_color_lambert", MaterialMode::opaque_base_color_lambert},
     {"base_color_lambert", MaterialMode::base_color_lambert},
-    {"normal_mapped_lambert", MaterialMode::normal_mapped_lambert}
+    {"normal_mapped_lambert", MaterialMode::normal_mapped_lambert},
+    {"metallic_roughness", MaterialMode::metallic_roughness}
 }};
 
 struct InstanceCodec
@@ -159,14 +161,26 @@ struct MaterialCodec
 {
     static constexpr auto fields = [](auto& binder, auto& value)
     {
-        std::string type = "lambert";
+        auto& material = value.material;
+        std::string type = material.metallic_roughness ? "metallic_roughness" : "lambert";
         binder.required("id", value.id);
         binder.field("type", type);
-        if (type != "lambert")
-            throw std::invalid_argument("type: only 'lambert' is supported by scene material overrides");
-        binder.field("reflectance", value.material.reflectance, config_io::JsonVector3Codec{});
-        binder.field("emission", value.material.emission, config_io::JsonVector3Codec{});
-        binder.field("two_sided_emission", value.material.two_sided_emission);
+        if (type == "metallic_roughness")
+        {
+            if constexpr (std::is_same_v<decltype(binder), config_io::JsonObjectReader&>)
+                material.metallic_roughness.emplace();
+            auto& mr = *material.metallic_roughness;
+            binder.field("base_color", material.reflectance, config_io::JsonVector3Codec{});
+            binder.field("metallic", mr.metallic);
+            binder.field("roughness", mr.roughness);
+            binder.optional_field("roughness_y", mr.roughness_y);
+        }
+        else if (type == "lambert")
+            binder.field("reflectance", material.reflectance, config_io::JsonVector3Codec{});
+        else
+            throw std::invalid_argument("type: expected 'lambert' or 'metallic_roughness'");
+        binder.field("emission", material.emission, config_io::JsonVector3Codec{});
+        binder.field("two_sided_emission", material.two_sided_emission);
     };
 
     void read(const nlohmann::json& document, NamedMaterial& value) const
@@ -217,12 +231,15 @@ void validate_scene_settings(const SceneSettings& value)
         if (!materials.insert(material.id).second)
             throw std::invalid_argument(prefix + ".id: duplicate material '" + material.id + "'");
         const auto& definition = material.material;
-        validate_color(definition.reflectance, true, prefix + ".reflectance");
+        const auto& mr = definition.metallic_roughness;
+        validate_color(definition.reflectance, true, prefix + (mr ? ".base_color" : ".reflectance"));
         validate_color(definition.emission, false, prefix + ".emission");
-        if (definition.requires_override || definition.has_non_lambert_parameters()
+        if (mr && !mr->valid())
+            throw std::invalid_argument(prefix + ": metallic, roughness and roughness_y must be in [0, 1]");
+        if (definition.requires_override || definition.has_non_constant_parameters()
             || definition.double_sided || !definition.textures.empty()
             || !definition.base_color_texture.empty())
-            throw std::invalid_argument(prefix + ": scene overrides must be constant Lambert materials");
+            throw std::invalid_argument(prefix + ": scene overrides must be constant Lambert or metallic-roughness materials");
     }
     for (std::size_t i = 0; i < value.instances.size(); ++i)
     {

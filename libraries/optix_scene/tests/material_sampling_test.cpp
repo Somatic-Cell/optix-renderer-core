@@ -39,6 +39,7 @@ int main(int argc, char** argv)
             ref.source = "orientation.png";
             ref.channel = scene::TextureChannel::red;
         }
+        material.metallic_roughness->roughness_y = 0.3f;
         source.materials.push_back(material);
         source.geometry.instances.at(0).material_index = first;
         source.geometry.instances.at(1).material_index = first + 1;
@@ -53,7 +54,7 @@ int main(int argc, char** argv)
         optix_scene::TriangleScene geometry(source.geometry, optix, stream);
         cuda::Module module(context.handle(), argv[1]);
         const auto kernel = cuda::get_kernel(module, "sample_materials");
-        std::array<float, 16> values{};
+        std::array<float, 20> values{};
         cuda::DeviceBuffer output(context.handle(), sizeof(values));
         optix_scene::SurfaceTables tables;
         tables.upload(source, geometry.meshes(), stream);
@@ -67,9 +68,9 @@ int main(int argc, char** argv)
         // rgba.png は (64, 128, 255, 32)．色だけ sRGB 復号し，独立画像では左上の赤を読む．
         const float red = 0.2f * std::pow((64.0f / 255 + 0.055f) / 1.055f, 2.4f);
         const float alpha = 0.8f * 32 / 255;
-        const std::array<float, 16> expected{
-            red, alpha, 0.25f, 0.7f * 128 / 255, 1, static_cast<float>(first), 0, 0,
-            red, alpha, 0.25f, 0.7f, 0, static_cast<float>(first + 1), 1, 1};
+        const std::array<float, 20> expected{
+            red, alpha, 0.25f, 0.7f * 128 / 255, 1, static_cast<float>(first), 0, 0, 0.7f * 128 / 255, 1,
+            red, alpha, 0.25f, 0.7f, 0, static_cast<float>(first + 1), 1, 1, 0.3f, 1};
         for (std::size_t i = 0; i < values.size(); ++i)
             if (!(std::abs(values[i] - expected[i]) < 0.001f))
                 throw std::runtime_error("Material sample " + std::to_string(i)

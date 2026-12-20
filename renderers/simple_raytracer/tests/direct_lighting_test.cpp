@@ -224,6 +224,27 @@ void check_normal_map(CUdevice device, const std::filesystem::path& module,
     compare(render(session), n.z * reference_integral(1, 1));
 }
 
+void check_metallic_roughness(CUdevice device, const std::filesystem::path& module,
+    const std::filesystem::path& image)
+{
+    // 法線・基底色マップがない場合も UV を参照し，別々の画像から RG にまとめる．
+    auto source = scene();
+    source.geometry.meshes[0].texcoords = {{0, 0}, {1, 0}, {0.5f, 1}};
+    auto& m = source.materials[0];
+    m.source_file = image;
+    m.metallic_roughness = renderer::scene::MetallicRoughness{0.5f, 0.8f, 0.2f};
+    m.textures = {{renderer::scene::TextureSemantic::metallic, image.filename().string(),
+                    0, renderer::scene::TextureChannel::green},
+                  {renderer::scene::TextureSemantic::roughness, "gray.jpg"}};
+    auto settings = options();
+    settings.visualization = rt::Visualization::metallic_roughness;
+    rt::RenderSession session(device, module, std::move(source), settings);
+    const auto value = render(session);
+    const auto expected = vec3f{0.8f * 64, 0.2f * 64, 0.5f * 128} / 255.0f;
+    require(length(vec3f{value.r, value.g, value.b} - expected) < 0.005f
+        && session.statistics().light_table_builds == 0, "Incorrect metallic-roughness preview");
+}
+
 void check_emission(CUdevice device, const std::filesystem::path& module)
 {
     auto source = scene();
@@ -296,6 +317,7 @@ int main(int argc, char** argv)
         const auto image = std::filesystem::absolute(argv[1]).lexically_normal();
         check_alpha_mask(device, module, image);
         check_normal_map(device, module, image);
+        check_metallic_roughness(device, module, image);
         check_emission(device, module);
         check_rejection_and_empty_lights(device, module);
     }

@@ -340,6 +340,7 @@ int main(int argc, char** argv)
                 std::pair{"instance_id", Visualization::instance_id},
                 std::pair{"material_id", Visualization::material_id},
                 std::pair{"shading_normal", Visualization::shading_normal},
+                std::pair{"metallic_roughness", Visualization::metallic_roughness},
                 std::pair{"direct_lighting", Visualization::direct_lighting}};
             for (const auto& [name, value] : choices)
             {

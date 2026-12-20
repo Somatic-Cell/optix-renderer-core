@@ -23,7 +23,8 @@ enum class MaterialMode
     imported,
     opaque_base_color_lambert, // 基底色のみを使い，常に不透明にする
     base_color_lambert,        // 基底色と MASK を使う．BLEND は未対応
-    normal_mapped_lambert      // 基底色と MASK に加えて接空間法線マップを使う
+    normal_mapped_lambert,     // 基底色と MASK に加えて接空間法線マップを使う
+    metallic_roughness         // 上記に加え金属度，粗さ，定数発光を使う．その他のローブは除く
 };
 
 // 一つのファイル内のノードをまとめて配置する

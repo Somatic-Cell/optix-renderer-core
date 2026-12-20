@@ -33,6 +33,8 @@ public:
             "Shading normal"
         };
         
+        if (session_.materials_available())
+            result.visualization_names.emplace_back("Roughness X / Y / Metallic");
         if (const auto& reason = session_.direct_lighting_unavailable_reason())
             result.visualization_note = "Direct lighting unavailable: " + *reason;
         else

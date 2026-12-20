@@ -40,18 +40,25 @@ using cuda_render_math::vec3f;
 }
 
 // 接線の符号はコーナー間で補間しない．符号が混在する退化面では元の法線を保つ．
-[[nodiscard]] __device__ inline vec3f mapped_normal(const SurfaceTablesView& tables,
-    const InstanceData& instance, const std::uint32_t* face, float2 bary,
-    vec3f ng, vec3f ns, float orientation, vec3f local)
+[[nodiscard]] __device__ inline cuda_render_math::vec4f world_tangent(const SurfaceTablesView& tables,
+    const InstanceData& instance, const std::uint32_t* face, float2 bary)
 {
     const auto* tangents = tables.tangents[instance.mesh_index];
     const auto a = tangents[face[0]];
     const auto b = tangents[face[1]];
     const auto c = tangents[face[2]];
-    if (a.w != b.w || a.w != c.w || fabsf(a.w) != 1.0f) return ns;
+    if (a.w != b.w || a.w != c.w || fabsf(a.w) != 1.0f) return {};
     const auto t = vec3f{a} * (1.0f - bary.x - bary.y) + vec3f{b} * bary.x + vec3f{c} * bary.y;
-    const auto world = transform_vector(instance.object_to_world, t);
-    return interaction::mapped_shading_normal(ng, ns, world, a.w * orientation * instance.normal_y_sign, local);
+    return cuda_render_math::vec4f{transform_vector(instance.object_to_world, t), a.w};
+}
+
+[[nodiscard]] __device__ inline vec3f mapped_normal(const SurfaceTablesView& tables,
+    const InstanceData& instance, const std::uint32_t* face, float2 bary,
+    vec3f ng, vec3f ns, float orientation, vec3f local)
+{
+    const auto t = world_tangent(tables, instance, face, bary);
+    if (t.w == 0.0f) return ns;
+    return interaction::mapped_shading_normal(ng, ns, vec3f{t}, t.w * orientation * instance.normal_y_sign, local);
 }
 
 // 色変換はサンプラが行う．アルファには色変換を適用しない
@@ -101,26 +108,26 @@ namespace detail
 }
 } // namespace detail
 
-// x は metallic，y は roughness．GGX 等へのパラメータへの変換はここでは行わない
-[[nodiscard]] __device__ inline vec2f metallic_roughness(const MaterialData& m, vec2f uv, float lod)
+// 同じマップの 2 成分は 1 回で取得する．粗さマップは接線・従法線の両軸に掛ける．
+[[nodiscard]] __device__ inline scene::MetallicRoughnessSample metallic_roughness(
+    const MaterialData& m, vec2f uv, float lod)
 {
     using namespace detail;
-    vec2f result{m.metallic, m.roughness};
+    float metallic = m.metallic;
+    vec2f roughness = m.roughness;
     if (m.metallic_texture)
     {
-        const auto t = scalar_texel(m.metallic_texture, m.metallic_channel.width, uv, lod);
-        result.x *= component(t, m.metallic_channel.component);
+        const auto t = scalar_texel(m.metallic_texture, m.metallic_channel.width(), uv, lod);
+        metallic *= component(t, m.metallic_channel.component());
         if (m.shared_metallic_roughness)
-        {
-            result.y *= component(t, m.roughness_channel.component);
-            return result;
-        }
+            roughness *= component(t, m.roughness_channel.component());
     }
-    if (m.roughness_texture)
+    if (!m.shared_metallic_roughness && m.roughness_texture)
     {
-        const auto t = scalar_texel(m.roughness_texture, m.roughness_channel.width, uv, lod);
-        result.y *= component(t, m.roughness_channel.component);
+        const auto t = scalar_texel(m.roughness_texture, m.roughness_channel.width(), uv, lod);
+        roughness *= component(t, m.roughness_channel.component());
     }
-    return result;
+    // SNORM や浮動小数点テクスチャからの入力も物理範囲に収める．
+    return {__saturatef(metallic), {__saturatef(roughness.x), __saturatef(roughness.y)}};
 }
 } // namespace renderer::optix_scene::device

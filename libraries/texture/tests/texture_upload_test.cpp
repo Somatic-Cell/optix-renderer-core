@@ -4,6 +4,7 @@
 #include <cuda_driver_wrapper/device.hpp>
 #include <cuda_driver_wrapper/error.hpp>
 
+#include <array>
 #include <filesystem>
 #include <iostream>
 #include <span>
@@ -53,6 +54,22 @@ int main(int argc, char** argv)
         if (a.res.mipmap.hMipmappedArray != b.res.mipmap.hMipmappedArray
             || !(s.flags & CU_TRSF_SRGB) || (t.flags & CU_TRSF_SRGB))
             throw std::runtime_error("Texture sharing or sRGB sampling mismatch");
+        // 同じ解像度の別画像は，指定した 2 成分だけを線形の RG として転送する．
+        texture::TextureCache pairs(context.handle());
+        const auto rg = pairs.load_data_pair(dir / "rgba.png", 1, dir / "gray.jpg", 0);
+        const auto again = pairs.load_data_pair(dir / "rgba.png", 1, dir / "gray.jpg", 0);
+        if (rg[0].handle != rg[1].handle || rg[0].handle != again[0].handle || rg[0].channels != 2)
+            throw std::runtime_error("Expected a shared RG texture");
+        cuda::check_cuda(cuTexObjectGetResourceDesc(&a, rg[0].handle), "RG resource");
+        cuda::check_cuda(cuTexObjectGetTextureDesc(&s, rg[0].handle), "RG sampler");
+        CUarray level{};
+        cuda::check_cuda(cuMipmappedArrayGetLevel(&level, a.res.mipmap.hMipmappedArray, 0), "RG level");
+        std::array<std::byte, 2> texel;
+        cuda::copy_array_to_host(texel, 2, {context.handle(), level, {1, 1, CU_AD_FORMAT_UNSIGNED_INT8, 2}},
+            {0, 0, 1, 1});
+        if ((s.flags & CU_TRSF_SRGB) || texel[0] != std::byte{128}
+            || texel[1] != renderer::image_io::read_image(dir / "gray.jpg").data[0])
+            throw std::runtime_error("Scalar channel packing mismatch");
         return 0;
     }
     catch (const std::exception& error)

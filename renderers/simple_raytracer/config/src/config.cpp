@@ -24,6 +24,7 @@ constexpr std::array visualization_names{
     std::pair{std::string_view{"instance_id"}, Visualization::instance_id},
     std::pair{std::string_view{"material_id"}, Visualization::material_id},
     std::pair{std::string_view{"shading_normal"}, Visualization::shading_normal},
+    std::pair{std::string_view{"metallic_roughness"}, Visualization::metallic_roughness},
     std::pair{std::string_view{"direct_lighting"}, Visualization::direct_lighting}
 };
 

@@ -40,6 +40,7 @@ void validate_visualization(Visualization mode)
     case Visualization::instance_id:
     case Visualization::material_id:
     case Visualization::shading_normal:
+    case Visualization::metallic_roughness:
     case Visualization::direct_lighting:
         return;
     }
@@ -110,8 +111,8 @@ struct RenderSession::Impl
             ++statistics_.pipeline_builds;
 
             // 形状だけを転送する場合は any-hit から材質表を参照しない．
-            const auto upload = preparation_.direct_lighting_unavailable_reason
-                ? optix_scene::SurfaceUpload::geometry_only : optix_scene::SurfaceUpload::with_materials;
+            const auto upload = preparation_.materials_available
+                ? optix_scene::SurfaceUpload::with_materials : optix_scene::SurfaceUpload::geometry_only;
             scene_.emplace(source.geometry, optix_, resources_.stream(), [&](const scene::MeshInstance& instance)
             {
                 if (upload == optix_scene::SurfaceUpload::geometry_only) return sbt::opaque;
@@ -177,6 +178,8 @@ struct RenderSession::Impl
         require_usable();
         validate_visualization(mode);
         if (mode == options_.visualization) return;
+        if (mode == Visualization::metallic_roughness && !preparation_.materials_available)
+            throw std::invalid_argument(*preparation_.direct_lighting_unavailable_reason);
         if (mode == Visualization::direct_lighting) ensure_direct_lighting();
         options_.visualization = mode;
         resources_.invalidate_parameters();
@@ -266,6 +269,11 @@ void RenderSession::set_visualization(Visualization mode)
 Visualization RenderSession::visualization() const noexcept
 {
     return impl_->options_.visualization;
+}
+
+bool RenderSession::materials_available() const noexcept
+{
+    return impl_->preparation_.materials_available;
 }
 
 const std::optional<std::string>& RenderSession::direct_lighting_unavailable_reason() const noexcept

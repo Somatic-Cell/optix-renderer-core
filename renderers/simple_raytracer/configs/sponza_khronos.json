@@ -4,39 +4,17 @@
     "type": "simple_raytracer",
     "width": 1280,
     "height": 720,
-    "visualization": "direct_lighting",
-    "direct_lighting": {
-      "light_samples": 16,
-      "seed": 1,
-      "shadows": true
-    }
+    "visualization": "metallic_roughness"
   },
   "scene": {
     "models": [
-      {"id": "atrium", "path": "../../../assets/khronos_sponza/glTF/Sponza.gltf"},
-      {"id": "quad", "path": "models/area_light.obj"}
-    ],
-    "materials": [
-      {
-        "id": "white_panel",
-        "type": "lambert",
-        "reflectance": [0.0, 0.0, 0.0],
-        "emission": [16.0, 16.0, 16.0],
-        "two_sided_emission": false
-      }
+      {"id": "atrium", "path": "../../../assets/khronos_sponza/glTF/Sponza.gltf"}
     ],
     "instances": [
       {
         "id": "sponza",
         "model": "atrium",
-        "material_mode": "normal_mapped_lambert"
-      },
-      {
-        "id": "area_light",
-        "model": "quad",
-        "translation": [-0.5, 4.2, -0.28],
-        "scale": [4.0, 1.0, 2.0],
-        "material_overrides": {"Panel": "white_panel"}
+        "material_mode": "metallic_roughness"
       }
     ]
   },
@@ -52,10 +30,7 @@
     }
   },
   "output": {
-    "path": "../../../output/sponza_khronos.png",
-    "format": "png",
-    "color_encoding": "srgb",
-    "tone_mapping": "clip",
-    "exposure_ev": 0.0
+    "path": "../../../output/sponza_khronos_mr.exr",
+    "format": "exr"
   }
 }

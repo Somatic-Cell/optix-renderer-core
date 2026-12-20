@@ -1,0 +1,509 @@
+MSBuild 縺ｮ繝舌・繧ｸ繝ｧ繝ｳ 17.14.23+b0019275e (.NET Framework)
+
+  1>
+  1>
+  Iex.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\Iex-4_0.lib
+  IlmThread.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\IlmThread-4_0.lib
+  openjph.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\openexr-build\external\OpenJPH\src\core\openjph.dir\Release\openjph.lib
+  OpenEXRCore.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\OpenEXRCore-4_0.lib
+  OpenEXR.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\OpenEXR-4_0.lib
+  zlibstatic.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\zlibstatic.lib
+  assimp.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\assimp-vc143-mt.lib
+  cuda_driver_wrapper.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\cuda_driver_wrapper.lib
+  glfw.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\glfw3.lib
+  renderer_camera.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_camera.lib
+  renderer_config_io.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_config_io.lib
+  renderer_fpng.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_fpng.lib
+  renderer_image_io.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_image_io.lib
+  renderer_export_settings.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_export_settings.lib
+  renderer_app_support.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_app_support.lib
+  renderer_gpu.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_gpu.lib
+  renderer_cuda_gl_display.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_cuda_gl_display.lib
+  renderer_emitter_sampling.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_emitter_sampling.lib
+  renderer_image_processing.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_image_processing.lib
+  renderer_image_export.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_image_export.lib
+  renderer_imgui.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_imgui.lib
+  renderer_mesh_io.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_mesh_io.lib
+  renderer_mikktspace.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_mikktspace.lib
+  renderer_optix_backend.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_optix_backend.lib
+  renderer_texture.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_texture.lib
+  renderer_optix_scene.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_optix_scene.lib
+  renderer_viewer_ui.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_viewer_ui.lib
+  renderer_render_viewer.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_render_viewer.lib
+  renderer_scene_io.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_scene_io.lib
+  renderer_tangent_space.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_tangent_space.lib
+  renderer_simple_raytracer.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_simple_raytracer.lib
+  renderer_simple_raytracer_config.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\lib\Release\renderer_simple_raytracer_config.lib
+  viewer_main.cpp
+  
+  繝ｩ繧､繝悶Λ繝ｪ繧呈､懃ｴ｢縺励※縺・∪縺吶・
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\kernel32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\gdi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\winspool.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\shell32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\ole32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\oleaut32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\uuid.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\comdlg32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\advapi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\blosc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_container-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_exception-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_iostreams-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_random-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_regex-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_system-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\bz2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lz4.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lzma.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\snappy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbb12.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc_proxy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zlib.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\msvcprt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\MSVCRT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\OLDNAMES.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\imm32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\Cfgmgr32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\LIBCMT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\vcruntime.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\ucrt\x64\ucrt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\kernel32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\gdi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\winspool.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\shell32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\ole32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\oleaut32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\uuid.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\comdlg32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\advapi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\blosc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_container-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_exception-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_iostreams-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_random-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_regex-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_system-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\bz2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lz4.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lzma.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\snappy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbb12.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc_proxy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zlib.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\msvcprt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\MSVCRT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\OLDNAMES.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\imm32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\Cfgmgr32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\LIBCMT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\vcruntime.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\ucrt\x64\ucrt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+  
+  繝ｩ繧､繝悶Λ繝ｪ縺ｮ讀懃ｴ｢縺檎ｵゆｺ・＠縺ｾ縺励◆縲・
+LINK : warning LNK4098: defaultlib 'LIBCMT' 縺ｯ莉悶・繝ｩ繧､繝悶Λ繝ｪ縺ｮ菴ｿ逕ｨ縺ｨ遶ｶ蜷医＠縺ｦ縺・∪縺吶・NODEFAULTLIB:library 繧剃ｽｿ逕ｨ縺励※縺上□縺輔＞縲・[C:\Users\sy415\workspace\optix-renderer-core\build\renderers\simple_raytracer\app\simple_raytracer_viewer.vcxproj]
+  
+  繝ｩ繧､繝悶Λ繝ｪ繧呈､懃ｴ｢縺励※縺・∪縺吶・
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\kernel32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\gdi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\winspool.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\shell32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\ole32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\oleaut32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\uuid.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\comdlg32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\advapi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\blosc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_container-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_exception-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_iostreams-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_random-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_regex-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_system-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\bz2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lz4.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lzma.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\snappy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbb12.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc_proxy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zlib.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\msvcprt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\MSVCRT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\OLDNAMES.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\imm32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\Cfgmgr32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\LIBCMT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\vcruntime.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\ucrt\x64\ucrt.lib 繧呈､懃ｴ｢荳ｭ:
+  
+  繝ｩ繧､繝悶Λ繝ｪ縺ｮ讀懃ｴ｢縺檎ｵゆｺ・＠縺ｾ縺励◆縲・
+  
+  繝ｩ繧､繝悶Λ繝ｪ繧呈､懃ｴ｢縺励※縺・∪縺吶・
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\kernel32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\gdi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\winspool.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\shell32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\ole32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\oleaut32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\uuid.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\comdlg32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\advapi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\blosc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_container-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_exception-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_iostreams-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_random-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_regex-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_system-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\bz2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lz4.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lzma.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\snappy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbb12.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc_proxy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zlib.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\msvcprt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\MSVCRT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\OLDNAMES.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\imm32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\Cfgmgr32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\LIBCMT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\vcruntime.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\ucrt\x64\ucrt.lib 繧呈､懃ｴ｢荳ｭ:
+  
+  繝ｩ繧､繝悶Λ繝ｪ縺ｮ讀懃ｴ｢縺檎ｵゆｺ・＠縺ｾ縺励◆縲・
+  
+  繝ｩ繧､繝悶Λ繝ｪ繧呈､懃ｴ｢縺励※縺・∪縺吶・
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\kernel32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\gdi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\winspool.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\shell32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\ole32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\oleaut32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\uuid.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\comdlg32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\advapi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\blosc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_container-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_exception-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_iostreams-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_random-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_regex-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_system-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\bz2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lz4.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lzma.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\snappy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbb12.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc_proxy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zlib.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\msvcprt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\MSVCRT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\OLDNAMES.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\imm32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\Cfgmgr32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\LIBCMT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\vcruntime.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\ucrt\x64\ucrt.lib 繧呈､懃ｴ｢荳ｭ:
+  
+  繝ｩ繧､繝悶Λ繝ｪ縺ｮ讀懃ｴ｢縺檎ｵゆｺ・＠縺ｾ縺励◆縲・
+  
+  繝ｩ繧､繝悶Λ繝ｪ繧呈､懃ｴ｢縺励※縺・∪縺吶・
+      ..\..\..\lib\Release\renderer_render_viewer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_viewer_ui.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_imgui.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\dwmapi.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\user32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_cuda_gl_display.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\glfw3.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\opengl32.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_export.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_processing.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_gpu.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_tangent_space.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mikktspace.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_scene.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_optix_backend.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_emitter_sampling.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_texture.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\cuda_driver_wrapper.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\lib\x64\cuda.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_simple_raytracer_config.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_scene_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_mesh_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\assimp-vc143-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\zlibstatic.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_app_support.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_camera.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_export_settings.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_image_io.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_fpng.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXR-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\IlmThread-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Iex-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\OpenEXRCore-4_0.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\Imath-3_2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zstd.lib 繧呈､懃ｴ｢荳ｭ:
+      ..\..\..\lib\Release\renderer_config_io.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\kernel32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\gdi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\winspool.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\shell32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\ole32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\oleaut32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\uuid.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\comdlg32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\advapi32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\blosc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_container-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_exception-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_iostreams-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_random-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_regex-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\boost_system-vc140-mt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\bz2.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lz4.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\lzma.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\snappy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbb12.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\tbbmalloc_proxy.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\vcpkg\installed\x64-windows\lib\zlib.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\msvcprt.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\MSVCRT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\OLDNAMES.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\imm32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files (x86)\Windows Kits\10\lib\10.0.26100.0\um\x64\Cfgmgr32.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\LIBCMT.lib 繧呈､懃ｴ｢荳ｭ:
+      C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.44.35207\lib\x64\vcruntime.lib 繧呈､懃ｴ｢荳ｭ:
+  
+  繝ｩ繧､繝悶Λ繝ｪ縺ｮ讀懃ｴ｢縺檎ｵゆｺ・＠縺ｾ縺励◆縲・
+  simple_raytracer_viewer.vcxproj -> C:\Users\sy415\workspace\optix-renderer-core\build\bin\Release\simple_raytracer_viewer\simple_raytracer_viewer.exe

@@ -241,7 +241,8 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
         0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE,
         sbt::camera, sbt::ray_count, 0);
     if (!optixHitObjectIsHit())
-        return params.visualization == Visualization::direct_lighting ? vec3f{} : vec3f{0.02f, 0.03f, 0.05f};
+        return params.visualization == Visualization::direct_lighting
+            || params.visualization == Visualization::metallic_roughness ? vec3f{} : vec3f{0.02f, 0.03f, 0.05f};
     // 将来の SER はここで行う．重心座標や材質データは並べ替え後に取得する．
     const TriangleId hit{optixHitObjectGetInstanceId(), optixHitObjectGetPrimitiveIndex()};
     const auto& instance = params.surfaces.instances[hit.instance];
@@ -251,6 +252,19 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
     {
         const auto* materials = params.surfaces.materials;
         return id_color(materials ? materials[instance.material_index].source_index : instance.material_index);
+    }
+
+    // 入力値の確認には位置・法線・基底色も光源表も不要．MASK は traversal で適用済み．
+    if (params.visualization == Visualization::metallic_roughness)
+    {
+        const auto& data = params.surfaces.materials[instance.material_index];
+        if (data.model != scene::MaterialModel::metallic_roughness) return {};
+        vec2f uv{};
+        if (data.metallic_texture || data.roughness_texture)
+            uv = optix_scene::device::texture_coordinates(params.surfaces, instance.mesh_index,
+                hit.primitive, optixHitObjectGetTriangleBarycentrics());
+        const auto mr = optix_scene::device::metallic_roughness(data, uv, 0.0f);
+        return {mr.roughness.x, mr.roughness.y, mr.metallic};
     }
 
     // optixInvoke の前に hit object から取得し，payload の数を増やさない

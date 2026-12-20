@@ -41,7 +41,7 @@ std::vector<CornerTangents> generate_tangents(const TriangleMesh& mesh)
     if (std::none_of(mesh.triangles.begin(), mesh.triangles.end(), [&](const auto& face) {
         return length_squared(geometric_normal(mesh, face)) > 0;
     }))
-        throw std::invalid_argument("Normal mapping requires a nondegenerate triangle: " + mesh.name);
+        throw std::invalid_argument("Tangent generation requires a nondegenerate triangle: " + mesh.name);
 
     MikkMesh input{mesh, {}, {}};
     // 法線のないメッシュは従来どおりフラットシェーディングとする．
@@ -57,7 +57,7 @@ std::vector<CornerTangents> generate_tangents(const TriangleMesh& mesh)
         input.normals.resize(mesh.normals.size());
         for (std::size_t i = 0; i < mesh.normals.size(); ++i)
             if (!try_normalize(mesh.normals[i], input.normals[i]))
-                throw std::invalid_argument("Normal mapping requires nonzero normals: " + mesh.name);
+                throw std::invalid_argument("Tangent generation requires nonzero normals: " + mesh.name);
     }
 
     // C のコールバック内ではメモリ確保もメッシュの変更も行わない．
@@ -175,16 +175,20 @@ void prepare_tangents(Scene& scene)
     for (const auto& instance : scene.geometry.instances)
     {
         const auto& material = scene.materials[instance.material_index];
-        if (material.normal_scale == 0.0f) continue;
+        auto& mesh = scene.geometry.meshes[instance.mesh_index];
+        bool needed = material.metallic_roughness && material.metallic_roughness->anisotropic();
         for (const auto& map : material.textures)
         {
-            if (map.semantic != TextureSemantic::normal) continue;
-            auto& mesh = scene.geometry.meshes[instance.mesh_index];
+            if (map.semantic != TextureSemantic::normal || material.normal_scale == 0.0f) continue;
             if (map.uv_set != 0 || !map.uses_untransformed_repeat_uv || mesh.texcoords.empty())
                 throw std::invalid_argument("Normal mapping requires untransformed repeat UV0: " + instance.name);
-            if (mesh.tangents.empty())
-                index_tangents(mesh, generate_tangents(mesh));
+            needed = true;
         }
+        // 定数の異方性材質では，既存の接線があれば UV を必要としない
+        if (!needed || !mesh.tangents.empty()) continue;
+        if (mesh.texcoords.empty())
+            throw std::invalid_argument("Anisotropy requires authored tangents or UV0: " + instance.name);
+        index_tangents(mesh, generate_tangents(mesh));
     }
 }
 } // namespace renderer::scene

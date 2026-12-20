@@ -79,6 +79,7 @@ public:
     // 次に投入するフレームから表示方式を変更する．
     void set_visualization(Visualization mode);
     [[nodiscard]] Visualization visualization() const noexcept;
+    [[nodiscard]] bool materials_available() const noexcept;
     // 値がある場合は直接照明を使用できない．形状の可視化には引き続き利用できる．
     [[nodiscard]] const std::optional<std::string>& direct_lighting_unavailable_reason() const noexcept;
 

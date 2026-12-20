@@ -3,6 +3,7 @@
 #include <renderer/scene/texture_path.hpp>
 #include <renderer/config_io/json_path.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -42,43 +43,66 @@ void check_append(std::size_t count, std::size_t additional)
     }
 }
 
-// 基底色を拡散反射率に使う．Lambert プレビューでは PBR と発光は引き継がない．
-scene::Material base_color_lambert(const scene::Material& source, MaterialMode mode)
+// 明示されたモードの入力だけを残す．Lambert 変換では PBR と発光を引き継がない．
+scene::Material convert_material(const scene::Material& source, MaterialMode mode)
 {
+    using scene::TextureSemantic;
     scene::Material result;
     result.name = source.name;
     result.reflectance = source.reflectance;
     result.source_file = source.source_file;
 
-    const bool preserve_normal = mode == MaterialMode::normal_mapped_lambert;
+    const bool mr = mode == MaterialMode::metallic_roughness;
+    const bool preserve_normal = mode == MaterialMode::normal_mapped_lambert || mr;
     const bool preserve_mask = mode == MaterialMode::base_color_lambert || preserve_normal;
+    if (mr)
+    {
+        result.metallic_roughness = source.metallic_roughness.value_or(scene::MetallicRoughness{});
+        result.emission = source.emission;
+        result.two_sided_emission = source.two_sided_emission;
+    }
+
     for (const auto& texture : source.textures)
     {
-        if (preserve_mask && texture.semantic == scene::TextureSemantic::opacity)
-            throw std::invalid_argument("Material '" + source.name
-                + "': Lambert preview does not support separate opacity textures");
-        if (texture.semantic == scene::TextureSemantic::base_color)
+        const auto semantic = texture.semantic;
+        if (preserve_mask && semantic == TextureSemantic::opacity)
+            throw std::invalid_argument("Material '" + source.name + "': separate opacity textures are unsupported");
+        if (mr && semantic == TextureSemantic::emission)
+            throw std::invalid_argument("Material '" + source.name + "': emission textures are unsupported");
+        if (semantic == TextureSemantic::base_color)
         {
             if (!result.base_color_texture.empty())
                 throw std::invalid_argument("Multiple base color textures are not supported");
             result.base_color_texture = scene::external_texture_path(source, texture);
+            continue;
         }
-        else if (preserve_normal && texture.semantic == scene::TextureSemantic::normal
-            && source.normal_scale != 0.0f)
+
+        if (semantic == TextureSemantic::normal)
         {
-            if (!result.textures.empty())
-                throw std::invalid_argument("Material '" + source.name + "': multiple normal maps are not supported");
-            // 接線生成と GPU 転送では元のテクスチャ参照を使う．ここでパスと UV の条件を確認する．
-            static_cast<void>(scene::external_texture_path(source, texture));
-            result.textures.push_back(texture);
+            if (!preserve_normal || source.normal_scale == 0.0f) continue;
             result.normal_scale = source.normal_scale;
         }
+        else if (mr && (semantic == TextureSemantic::metallic || semantic == TextureSemantic::roughness))
+        {
+            // 係数が省略されたマップでは 1 を使い，明示された 0 はそのままにする．
+            if (!source.metallic_roughness && semantic == TextureSemantic::metallic)
+                result.metallic_roughness->metallic = 1.0f;
+        }
+        else
+            continue;
+
+        if (std::any_of(result.textures.begin(), result.textures.end(),
+                [semantic](const auto& ref) { return ref.semantic == semantic; }))
+            throw std::invalid_argument("Material '" + source.name + "': multiple textures for the same input");
+        // 接線生成と GPU 転送では元の参照を使う．ここでパスと UV の条件を確認する．
+        static_cast<void>(scene::external_texture_path(source, texture));
+        result.textures.push_back(texture);
     }
 
     if (preserve_mask)
     {
         if (source.alpha_mode == scene::AlphaMode::blend)
-            throw std::invalid_argument("Material '" + source.name + "': Lambert preview does not support BLEND");
+            throw std::invalid_argument("Material '" + source.name + "': BLEND is unsupported");
         result.double_sided = source.double_sided;
         if (source.alpha_mode == scene::AlphaMode::mask)
         {
@@ -163,7 +187,7 @@ scene::Scene build_scene(const SceneSettings& settings)
     // 読み込み条件はこの段階では共通．同じ正規化パスは一度だけ読む
     std::map<std::filesystem::path, LoadedModel> loaded_models;
     // 元材質と変換モードの両方が一致する配置でのみ結果を共有する．
-    std::map<std::pair<std::uint32_t, MaterialMode>, std::uint32_t> lambert_materials;
+    std::map<std::pair<std::uint32_t, MaterialMode>, std::uint32_t> converted_materials;
     for (const auto& placement : settings.instances)
     {
         const auto& path = model_paths.at(placement.model);
@@ -220,12 +244,12 @@ scene::Scene build_scene(const SceneSettings& settings)
             else if (placement.material_mode != MaterialMode::imported)
             {
                 const auto key = std::pair{instance.material_index, placement.material_mode};
-                const auto [entry, inserted] = lambert_materials.try_emplace(key);
+                const auto [entry, inserted] = converted_materials.try_emplace(key);
                 if (inserted)
                 {
                     check_append(result.materials.size(), 1);
                     entry->second = index32(result.materials.size());
-                    result.materials.push_back(base_color_lambert(
+                    result.materials.push_back(convert_material(
                         result.materials[instance.material_index], placement.material_mode));
                 }
                 instance.material_index = entry->second;

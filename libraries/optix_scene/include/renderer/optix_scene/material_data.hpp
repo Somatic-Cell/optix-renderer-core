@@ -18,8 +18,18 @@ enum class NormalEncoding : std::uint8_t
 
 struct ScalarChannel
 {
-    scene::TextureChannel component{};
-    std::uint8_t width{}; // テクスチャの有効チャネル数
+    // 下位 2 bit に成分番号，残りにフェッチ幅を格納する
+    std::uint8_t code{};
+
+    constexpr ScalarChannel() noexcept = default;
+    constexpr ScalarChannel(scene::TextureChannel component, unsigned int width) noexcept
+        : code(static_cast<std::uint8_t>((width << 2) | static_cast<unsigned int>(component))) {}
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD constexpr unsigned int width() const noexcept { return code >> 2; }
+    [[nodiscard]] CUDA_RENDER_MATH_HD constexpr scene::TextureChannel component() const noexcept
+    {
+        return static_cast<scene::TextureChannel>(code & 3u);
+    }
 };
 
 // 1 レコードを 32 バイトずつに分ける．ハンドル 0 はマップなし．
@@ -43,11 +53,11 @@ struct alignas(16) MaterialData
     std::uint64_t metallic_texture{};
     std::uint64_t roughness_texture{};
     float metallic{};
-    float roughness = 1.0f;
+    cuda_render_math::vec2f roughness{1.0f};
     ScalarChannel metallic_channel{};
     ScalarChannel roughness_channel{};
     bool shared_metallic_roughness{};
-    bool has_metallic_roughness{};
+    scene::MaterialModel model{};
 };
 
 static_assert(sizeof(MaterialData) == 96 && std::is_trivially_copyable_v<MaterialData>);
