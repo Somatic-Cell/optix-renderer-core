@@ -1,5 +1,6 @@
 #include "launch_params.hpp"
 #include <renderer/optix_scene/triangle_hit.cuh>
+#include <renderer/optix_scene/material_sampling.cuh>
 #include <renderer/bsdf/lambert.hpp>
 #include <renderer/interaction/surface_interaction.hpp>
 #include <cuda_render_math/cuda_vector_interop.hpp>
@@ -99,23 +100,17 @@ __device__ vec3f light_position(
     return {component(0, t.translation.x), component(1, t.translation.y), component(2, t.translation.z)};
 }
 
-// 重心座標で補間した UV0 を使う．Assimp の V 軸と画像の行順をここで一度だけ合わせる
+// Lambert では基底色だけを評価する．定数のときは頂点属性も参照しない．
 __device__ vec3f surface_reflectance(const optix_scene::InstanceData& instance,
     unsigned int primitive, float2 bary)
 {
     const auto& tables = params.surfaces;
-    const auto factor = tables.materials[instance.material_index].reflectance;
-    if (!tables.base_color_textures) return factor;
-    const auto handle = tables.base_color_textures[instance.material_index];
-    if (!handle) return factor;
+    const auto& m = tables.materials[instance.material_index];
+    if (!m.base_color_texture) return m.reflectance;
 
-    const auto* face = tables.meshes[instance.mesh_index].vertex_indices + 3ull * primitive;
-    const auto* coords = tables.texcoords[instance.mesh_index];
-    const auto uv = coords[face[0]] * (1.0f - bary.x - bary.y)
-        + coords[face[1]] * bary.x + coords[face[2]] * bary.y;
-    // このプレビューは LOD 0 を使用する．sRGB の復号はサンプラが行う
-    const auto color = tex2DLod<float4>(static_cast<cudaTextureObject_t>(handle), uv.x, 1.0f - uv.y, 0.0f);
-    return cwise_mul(factor, vec3f{color.x, color.y, color.z});
+    const auto uv = optix_scene::device::texture_coordinates(tables, instance.mesh_index, primitive, bary);
+    const auto c = optix_scene::device::base_color(m, uv, 0.0f);
+    return {c.x, c.y, c.z};
 }
 
 __device__ vec3f direct_lighting_at(
@@ -257,11 +252,16 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
         0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_DISABLE_ANYHIT, 0, 1, 0);
     if (!optixHitObjectIsHit())
         return params.visualization == Visualization::direct_lighting ? vec3f{} : vec3f{0.02f, 0.03f, 0.05f};
+    // 将来の SER はここで行う．重心座標や材質データは並べ替え後に取得する．
     const TriangleId hit{optixHitObjectGetInstanceId(), optixHitObjectGetPrimitiveIndex()};
     const auto& instance = params.surfaces.instances[hit.instance];
     if (params.visualization == Visualization::mesh_id) return id_color(instance.mesh_index);
     if (params.visualization == Visualization::instance_id) return id_color(hit.instance);
-    if (params.visualization == Visualization::material_id) return id_color(instance.material_index);
+    if (params.visualization == Visualization::material_id)
+    {
+        const auto* materials = params.surfaces.materials;
+        return id_color(materials ? materials[instance.material_index].source_index : instance.material_index);
+    }
 
     // optixInvoke の前に hit object から取得し，payload の数を増やさない
     const auto bary = optixHitObjectGetTriangleBarycentrics();

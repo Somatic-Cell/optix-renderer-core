@@ -109,7 +109,10 @@ struct RenderSession::Impl
                 return MeshHitData{meshes[i]};
             });
             ++statistics_.sbt_uploads;
-            surfaces_.upload(source, meshes, resources_.stream());
+            // 表示モードは実行中に変更できる．直接照明を利用できるシーンだけ材質を転送する．
+            const auto upload = preparation_.direct_lighting_unavailable_reason
+                ? optix_scene::SurfaceUpload::geometry_only : optix_scene::SurfaceUpload::with_materials;
+            surfaces_.upload(source, meshes, resources_.stream(), upload);
             if (options_.visualization == Visualization::direct_lighting)
                 ensure_direct_lighting();
 

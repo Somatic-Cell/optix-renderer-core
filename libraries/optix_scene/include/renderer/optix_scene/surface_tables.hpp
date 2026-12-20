@@ -12,6 +12,9 @@
 
 namespace renderer::optix_scene
 {
+// 材質を評価できないシーンでも，画像の読み込みなしで形状を可視化できる
+enum class SurfaceUpload { geometry_only, with_materials };
+
 // メッシュの頂点バッファを借用し，配置と材質の GPU 表を所有する
 // 転送の完了と利用中の launch の終了は，所有する RenderSession が保証する
 class SurfaceTables final
@@ -20,7 +23,8 @@ public:
     void upload(
         const scene::Scene& scene,                  // scene::validate_scene() を既にパスしていると想定
         std::span<const TriangleMeshView> meshes,
-        const cuda_driver_wrapper::Stream& stream
+        const cuda_driver_wrapper::Stream& stream,
+        SurfaceUpload mode = SurfaceUpload::with_materials
     );
     void release_upload() { upload_.close(); }
     [[nodiscard]] SurfaceTablesView view() const noexcept { return view_; }

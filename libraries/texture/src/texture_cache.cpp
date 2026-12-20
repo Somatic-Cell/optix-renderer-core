@@ -106,7 +106,9 @@ TextureView TextureCache::load(const std::filesystem::path& path, Usage usage)
         auto& sampler = srgb ? entry.srgb : entry.linear;
         if (!sampler.is_valid())
             sampler = make_sampler(array, srgb && !convert);
-        return {sampler.handle(), array.base_descriptor().num_channels};
+        const auto desc = array.base_descriptor();
+        return {sampler.handle(), desc.num_channels,
+            desc.format == CU_AD_FORMAT_BC4_SNORM || desc.format == CU_AD_FORMAT_BC5_SNORM};
     }
     catch (const std::exception& e)
     {

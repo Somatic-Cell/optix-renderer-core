@@ -1,5 +1,6 @@
 #pragma once
 
+#include <renderer/scene/material_types.hpp>
 #include <cuda_render_math/vector.hpp>
 
 #include <cstdint>
@@ -24,14 +25,6 @@ enum class TextureSemantic : std::uint8_t
     other
 };
 
-enum class TextureChannel : std::uint8_t
-{
-    red,
-    green,
-    blue,
-    alpha
-};
-
 // 画像そのものではなく，材質からの参照を表す．同じ画像の別チャネルを参照してもよい．
 struct TextureReference
 {
@@ -41,13 +34,6 @@ struct TextureReference
     TextureChannel channel = TextureChannel::red; // スカラー値にのみ使用
     bool uses_untransformed_repeat_uv = true;
     bool embedded = false;
-};
-
-enum class AlphaMode : std::uint8_t
-{
-    opaque,
-    mask,
-    blend
 };
 
 struct MetallicRoughness

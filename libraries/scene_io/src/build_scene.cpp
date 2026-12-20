@@ -1,5 +1,6 @@
 #include <renderer/scene_io/build_scene.hpp>
 #include <renderer/mesh_io/load_scene.hpp>
+#include <renderer/scene/texture_path.hpp>
 #include <renderer/config_io/json_path.hpp>
 
 #include <cstdint>
@@ -51,14 +52,9 @@ scene::Material opaque_base_color_lambert(const scene::Material& source)
     for (const auto& texture : source.textures)
     {
         if (texture.semantic != scene::TextureSemantic::base_color) continue;
-        const auto& file = texture.source;
-        if (texture.embedded || file.empty() || file.starts_with('*') || file.starts_with("data:")
-            || file.find("://") != std::string::npos)
-            throw std::invalid_argument("opaque_base_color_lambert requires an external image file");
-        if (!result.base_color_texture.empty() || texture.uv_set != 0 || !texture.uses_untransformed_repeat_uv)
-            throw std::invalid_argument("Base color requires a single repeat texture on untransformed UV0: " + file);
-        const std::filesystem::path path(std::u8string(file.begin(), file.end()));
-        result.base_color_texture = (source.source_file.parent_path() / path).lexically_normal();
+        if (!result.base_color_texture.empty())
+            throw std::invalid_argument("Multiple base color textures are not supported");
+        result.base_color_texture = scene::external_texture_path(source, texture);
     }
     return result;
 }

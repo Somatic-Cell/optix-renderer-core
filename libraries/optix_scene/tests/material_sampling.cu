@@ -1,0 +1,21 @@
+#include <renderer/optix_scene/material_sampling.cuh>
+
+extern "C" __global__ void sample_materials(renderer::optix_scene::SurfaceTablesView tables, float* output)
+{
+    using namespace renderer::optix_scene;
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        const auto& instance = tables.instances[i];
+        const auto& m = tables.materials[instance.material_index];
+        const auto uv = device::texture_coordinates(tables, instance.mesh_index, 0, {0.25f, 0.25f});
+        const auto color = device::base_color(m, uv, 0.0f);
+        const auto mr = device::metallic_roughness(m, uv, 0.0f);
+        output[0] = color.x;
+        output[1] = color.w;
+        output[2] = mr.x;
+        output[3] = mr.y;
+        output[4] = m.shared_metallic_roughness ? 1.0f : 0.0f;
+        output[5] = static_cast<float>(m.source_index);
+        output += 6;
+    }
+}

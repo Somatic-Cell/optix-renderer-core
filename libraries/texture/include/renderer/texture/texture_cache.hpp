@@ -16,6 +16,7 @@ struct TextureView
 {
     CUtexObject handle{};
     unsigned int channels{};
+    bool signed_normalized{}; // BC4 / BC5 SNORM
 };
 
 // 一つの CUDA context を借用する．全 launch が終了してからキャッシュを破棄する
