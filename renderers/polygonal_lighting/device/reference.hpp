@@ -1,5 +1,6 @@
 #pragma once
 
+#include "polygon.hpp"
 #include <renderer/interaction/surface_interaction.hpp>
 #include <renderer/optix_scene/mesh_light_tables_view.hpp>
 #include <renderer/optix_scene/surface_tables_view.hpp>
@@ -41,14 +42,55 @@ struct TriangleId
     return n2 >= FLT_MIN && n2 <= FLT_MAX ? n * cuda_render_math::rsqrt(n2) : normalize_robust(n);
 }
 
+// 平面光源では dω = |h| / r³ dA．光源から受光点までの符号付き高さ h は
+// 同じ光源上の全標本で共通なので，発光面の表裏判定もここで済む．
+template<class Eval>
+[[nodiscard]] CUDA_RENDER_MATH_HD inline vec3f integrate_polygons(
+    const PolygonLights& polygons, const SamplingSettings& settings, std::uint64_t pixel,
+    const interaction::SurfaceInteraction& surface, vec3f side, Eval eval)
+{
+    cuda_sampling::pcg32 rng(settings.seed, pixel);
+    const float inv_count = 1.0f / static_cast<float>(settings.samples_per_light);
+    vec3f result{};
+    for (unsigned int i = 0; i < polygons.count; ++i)
+    {
+        const auto& light = polygons.lights[i];
+        const auto* v = polygons.vertices + light.first;
+        const float h = dot(light.normal, surface.position - v[0].position);
+        if (h == 0.0f || (h < 0.0f && !light.emission.two_sided)) continue;
+        vec3f sum{};
+        for (unsigned int s = 0; s < settings.samples_per_light; ++s)
+        {
+            const auto sample = sample_polygon(light, v, {rng.next_1d(), rng.next_1d()});
+            const auto delta = sample.point - surface.position;
+            if (dot(side, delta) <= 0.0f) continue;
+            const float r2 = dot(delta, delta);
+            if (!(r2 > 0.0f)) continue;
+            const float inv_r = cuda_render_math::rsqrt(r2);
+            const auto wi = delta * inv_r;
+            const float cos_i = dot(surface.shading_normal, wi);
+            const float cos_light = cuda_render_math::abs(h) * inv_r;
+            const float weight = (sample.inverse_pdf * inv_r) * inv_r;
+            sum += eval(wi, cos_i) * (cuda_render_math::abs(cos_i) * cos_light * weight);
+        }
+        result += cwise_mul(light.emission.radiance, sum * inv_count);
+    }
+    return result;
+}
+
 // 全光源を列挙し，光源ごとの面積積分の推定値を足す．
 // eval は余弦を含まない BRDF．pdf_area は光源内で三角形を選ぶ確率を含む．
 template<class Eval>
 [[nodiscard]] CUDA_RENDER_MATH_HD inline vec3f integrate_lights(
-    const optix_scene::SurfaceTablesView& tables, const optix_scene::MeshLightTablesView& lights,
+    const PolygonLights& polygons, const optix_scene::SurfaceTablesView& tables,
+    const optix_scene::MeshLightTablesView& lights,
     const SamplingSettings& settings, std::uint64_t pixel, TriangleId hit,
     const interaction::SurfaceInteraction& surface, vec3f side, Eval eval)
 {
+    if (polygons.count)
+        return integrate_polygons(polygons, settings, pixel, surface, side, eval);
+
+    // D1 の発光メッシュを持つシーン専用．
     cuda_sampling::pcg32 rng(settings.seed, pixel);
     const float inv_count = 1.0f / static_cast<float>(settings.samples_per_light);
     vec3f result{};

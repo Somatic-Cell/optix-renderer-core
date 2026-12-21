@@ -8,6 +8,7 @@
 #include <iostream>
 #include <span>
 #include <stdexcept>
+#include <utility>
 
 namespace
 {
@@ -58,6 +59,28 @@ double reference()
         }
     return sum * step * step;
 }
+
+renderer::RGB32f render(pl::RenderSession& session)
+{
+    if (!session.try_advance()) throw std::runtime_error("描画を開始できません");
+    const auto frame = session.take_latest_image();
+    if (!frame) throw std::runtime_error("描画結果を取得できません");
+    cuda::synchronize_event(frame->completion_event());
+    renderer::RGB32f pixel{};
+    cuda::copy_device_to_host(std::as_writable_bytes(std::span(&pixel, 1)), frame->image().memory);
+    return pixel;
+}
+
+void check_both(renderer::RGB32f pixel, double expected)
+{
+    if (!(expected > 0 && std::abs(pixel.r - expected) < 0.02 * expected
+            && pixel.g == 0 && std::abs(pixel.b - expected) < 0.02 * expected))
+    {
+        std::cerr << "Expected (" << expected << ", 0, " << expected << "), got ("
+                  << pixel.r << ", " << pixel.g << ", " << pixel.b << ")\n";
+        throw std::runtime_error("重なる二つの光源の積分が一致しません");
+    }
+}
 } // namespace
 
 int main()
@@ -72,22 +95,44 @@ try
     options.optix_validation = true;
     pl::RenderSession session(cuda::get_device(0), pl::module_path(u8"" RENDERER_MODULE_DIRECTORY),
         make_scene(), options);
-    if (!session.try_advance()) throw std::runtime_error("描画を開始できません");
-    const auto frame = session.take_latest_image();
-    if (!frame) throw std::runtime_error("描画結果を取得できません");
-    cuda::synchronize_event(frame->completion_event());
-    renderer::RGB32f pixel{};
-    cuda::copy_device_to_host(std::as_writable_bytes(std::span(&pixel, 1)), frame->image().memory);
-
-    // 遮蔽を考慮しない場合，両光源は同じ立体角を占め，同じ輝度を与える．
     const double expected = reference();
-    if (!(expected > 0 && std::abs(pixel.r - expected) < 0.02 * expected
-            && pixel.g == 0 && std::abs(pixel.b - expected) < 0.02 * expected))
-    {
-        std::cerr << "Expected (" << expected << ", 0, " << expected << "), got ("
-                  << pixel.r << ", " << pixel.g << ", " << pixel.b << ")\n";
-        return 1;
-    }
+    check_both(render(session), expected);
+
+    // 同じ配置を明示光源で描く．赤は矩形，青は頂点列から指定する．
+    auto receiver = make_scene();
+    receiver.geometry.instances.resize(1);
+    receiver.geometry.meshes.resize(1);
+    receiver.materials.resize(1);
+    options.lights = {
+        {.id = "red", .type = pl::LightShape::rectangle, .center = {0, 0, 1},
+         .half_u = {1, 0, 0}, .half_v = {0, -1, 0}, .radiance = {1, 0, 0}},
+        {.id = "blue", .type = pl::LightShape::polygon,
+         .vertices = {{-2, -2, 2}, {-2, 2, 2}, {2, 2, 2}, {2, -2, 2}}, .radiance = {0, 0, 1}}
+    };
+    pl::RenderSession polygons(cuda::get_device(0), pl::module_path(u8"" RENDERER_MODULE_DIRECTORY),
+        std::move(receiver), options);
+    check_both(render(polygons), expected);
+
+    // 対角線で半分に切った緑の三角形．法線方向から見た積分は対称性により半分．
+    options.lights = {{.id = "green", .type = pl::LightShape::triangle,
+        .vertices = {{-1, -1, 1}, {-1, 1, 1}, {1, 1, 1}}, .radiance = {0, 1, 0}}};
+    polygons.set_lights(options.lights);
+    const auto half = render(polygons);
+    if (!(half.r == 0 && std::abs(half.g - 0.5 * expected) < 0.01 * expected && half.b == 0))
+        throw std::runtime_error("光源更新後の三角形の積分が一致しません");
+
+    // カメラからは手前の光源が見える．片面光源の裏は黒，両面なら発光する．
+    options.camera.pose.target = {0, 0, 2};
+    polygons.set_camera(options.camera);
+    options.lights = {{.id = "panel", .center = {0, 0, 1}, .half_u = {1, 0, 0},
+        .half_v = {0, 1, 0}, .radiance = {1, 2, 3}}};
+    polygons.set_lights(options.lights);
+    const auto back = render(polygons);
+    options.lights[0].two_sided = true;
+    polygons.set_lights(options.lights);
+    const auto both = render(polygons);
+    if (back.r != 0 || back.g != 0 || back.b != 0 || both.r != 1 || both.g != 2 || both.b != 3)
+        throw std::runtime_error("カメラから見た発光面の表裏が一致しません");
 }
 catch (const std::exception& error)
 {

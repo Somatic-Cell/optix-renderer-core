@@ -54,19 +54,27 @@ inline void validate_material(const scene::Material& m, bool uses_vertex_colors)
         throw error("only OPAQUE and MASK are supported");
 }
 
-inline std::vector<emitter::PreparedMeshLight> prepare_scene(scene::Scene& source)
+inline std::vector<emitter::PreparedMeshLight> prepare_scene(
+    scene::Scene& source, bool explicit_lights = false)
 {
     scene::validate_scene(source);
     if (source.unimported_light_count != 0 && !source.allow_unimported_lights)
         throw std::invalid_argument("Scene contains unsupported analytic lights");
     for (const auto& instance : source.geometry.instances)
-        validate_material(source.materials[instance.material_index], instance.uses_vertex_colors);
+    {
+        const auto& material = source.materials[instance.material_index];
+        validate_material(material, instance.uses_vertex_colors);
+        const auto e = material.emission;
+        if (explicit_lights && (e.x > 0 || e.y > 0 || e.z > 0))
+            throw std::invalid_argument("Cannot mix explicit lights and emitting mesh '" + material.name + "'");
+    }
 
     // 接線生成による頂点分割を，光源表と GAS の構築に先立って完了する
     scene::prepare_tangents(source);
+    if (explicit_lights) return {};
     auto lights = emitter::prepare_mesh_lights(source);
     if (lights.empty())
-        throw std::invalid_argument("polygonal_lighting requires at least one emitting mesh");
+        throw std::invalid_argument("polygonal_lighting requires explicit lights or at least one emitting mesh");
     return lights;
 }
 } // namespace renderer::polygonal_lighting::detail

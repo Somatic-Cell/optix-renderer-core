@@ -5,10 +5,12 @@
 #include <renderer/image_export/export_settings.hpp>
 #include <renderer/image_types/image_layout.hpp>
 #include <renderer/polygonal_lighting/sampling_settings.hpp>
+#include <renderer/polygonal_lighting/light_settings.hpp>
 #include <renderer/scene_io/scene_settings.hpp>
 #include <nlohmann/json_fwd.hpp>
 
 #include <filesystem>
+#include <vector>
 
 namespace renderer::polygonal_lighting
 {
@@ -25,6 +27,7 @@ struct RenderConfig
     camera::Settings camera;
     image_export::ExportSettings output{.path = "polygonal_lighting.png"};
     scene_io::SceneSettings scene;
+    std::vector<LightSettings> lights;
 };
 
 void from_json(const nlohmann::json& document, RendererSettings& value);

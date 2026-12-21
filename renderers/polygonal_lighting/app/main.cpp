@@ -34,6 +34,7 @@ int render_image(const std::filesystem::path& config_path, const std::filesystem
     options.extent = config.renderer.extent;
     options.camera = config.camera;
     options.sampling = config.renderer.sampling;
+    options.lights = config.lights;
     options.frame_slots = 1;
     options.optix_validation = config.device.optix_validation;
 

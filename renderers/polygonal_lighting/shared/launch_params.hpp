@@ -1,6 +1,7 @@
 #pragma once
 
 #include <renderer/polygonal_lighting/sampling_settings.hpp>
+#include <renderer/polygonal_lighting/polygon_lights.hpp>
 #include <renderer/optix_scene/mesh_light_tables_view.hpp>
 #include <renderer/optix_scene/surface_tables_view.hpp>
 #include <renderer/camera/camera.hpp>
@@ -26,5 +27,6 @@ struct LaunchParams
     optix_scene::SurfaceTablesView surfaces;
     optix_scene::MeshLightTablesView lights;
     SamplingSettings sampling;
+    PolygonLights polygons;
 };
 } // namespace renderer::polygonal_lighting

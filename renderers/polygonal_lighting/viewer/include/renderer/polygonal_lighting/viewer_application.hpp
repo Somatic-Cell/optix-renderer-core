@@ -27,6 +27,7 @@ namespace renderer::polygonal_lighting
     options.extent = config.renderer.extent;
     options.camera = config.camera;
     options.sampling = config.renderer.sampling;
+    options.lights = config.lights;
     options.frame_slots = 2;
     options.optix_validation = config.device.optix_validation;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <renderer/polygonal_lighting/sampling_settings.hpp>
+#include <renderer/polygonal_lighting/light_settings.hpp>
 #include <renderer/camera/settings.hpp>
 #include <renderer/gpu/submitted_image.hpp>
 #include <renderer/image_types/image_layout.hpp>
@@ -13,7 +14,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stop_token>
+#include <vector>
 #include <string>
 
 namespace renderer::polygonal_lighting
@@ -27,6 +30,7 @@ struct SessionOptions
     SamplingSettings sampling{};
     std::uint32_t frame_slots = 2;
     bool optix_validation = false;
+    std::vector<LightSettings> lights;
 };
 
 // 1 回の投入で独立した画像を 1 枚計算する．シーンと光源表はセッション内で共有する
@@ -41,6 +45,8 @@ public:
     RenderSession(const RenderSession&) = delete;
     RenderSession& operator=(const RenderSession&) = delete;
 
+    // 明示光源を使用するセッションで，次のフレームから光源全体を置き換える
+    void set_lights(std::span<const LightSettings> lights);
     void set_camera(const camera::Settings& settings);
     [[nodiscard]] camera::Settings camera_settings() const;
 

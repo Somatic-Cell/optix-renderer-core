@@ -1,9 +1,11 @@
 renderer_require_scene_io()
 renderer_require_cuda_sampling()
 
-add_library(renderer_polygonal_lighting_types INTERFACE)
+add_library(renderer_polygonal_lighting_types STATIC src/prepare_lights.cpp)
 add_library(renderer::polygonal_lighting_types ALIAS renderer_polygonal_lighting_types)
-target_include_directories(renderer_polygonal_lighting_types INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/types/include")
+renderer_configure_host(renderer_polygonal_lighting_types)
+target_link_libraries(renderer_polygonal_lighting_types PUBLIC renderer::emitter)
+target_include_directories(renderer_polygonal_lighting_types PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/types/include")
 
 add_library(renderer_polygonal_lighting STATIC src/render_session.cpp)
 add_library(renderer::polygonal_lighting ALIAS renderer_polygonal_lighting)
@@ -27,7 +29,7 @@ renderer_add_optix_module(renderer_polygonal_lighting_module device/programs.cu
     STAGE_AS polygonal_lighting/programs.optixir)
 target_include_directories(renderer_polygonal_lighting_module PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/shared")
 target_link_libraries(renderer_polygonal_lighting_module PRIVATE
-    renderer::polygonal_lighting_types
+    "$<COMPILE_ONLY:renderer::polygonal_lighting_types>"
     "$<COMPILE_ONLY:renderer::camera>"
     "$<COMPILE_ONLY:renderer::optix_scene>"
     renderer::bsdf
@@ -46,4 +48,6 @@ endif()
 add_subdirectory(app)
 if(BUILD_TESTING)
     add_subdirectory(tests)
+else()
+    message(STATUS "polygonal_lighting tests disabled (BUILD_TESTING=OFF)")
 endif()

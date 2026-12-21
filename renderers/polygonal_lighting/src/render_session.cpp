@@ -1,4 +1,5 @@
 #include <renderer/polygonal_lighting/render_session.hpp>
+#include <renderer/polygonal_lighting/prepare_lights.hpp>
 #include <renderer/gpu/render_session_resources.hpp>
 #include <renderer/optix_backend/device_context.hpp>
 #include <renderer/optix_backend/error.hpp>
@@ -19,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <type_traits>
+#include <stdexcept>
 
 namespace renderer::polygonal_lighting
 {
@@ -33,6 +35,7 @@ static_assert(std::is_standard_layout_v<LaunchParams>);
 struct RenderSession::Impl
 {
     SessionOptions options_;
+    PolygonLights polygons_;
     gpu::RenderSessionResources resources_;
     camera::Camera camera_;
     optix_backend::DeviceContext optix_;
@@ -45,7 +48,7 @@ struct RenderSession::Impl
     Impl(CUdevice device, const std::filesystem::path& module, const scene::Scene& source,
         std::span<const emitter::PreparedMeshLight> lights, const SessionOptions& options,
         const Report& report)
-        : options_(options),
+        : options_(options), polygons_(prepare_lights(options.lights)),
           resources_(device, options.extent, options.frame_slots, sizeof(LaunchParams), false),
           camera_(camera::prepare_camera(options.camera, options.extent)),
           optix_(resources_.context(), options.optix_validation)
@@ -71,7 +74,7 @@ struct RenderSession::Impl
             });
             sbt_.upload(*pipeline_, stream);
             surfaces_.upload(source, scene_->meshes(), stream);
-            lights_.upload(lights, stream);
+            if (!lights.empty()) lights_.upload(lights, stream);
         });
     }
 
@@ -85,7 +88,7 @@ struct RenderSession::Impl
             scene_->release_build_inputs();
             sbt_.release_upload();
             surfaces_.release_upload();
-            lights_.release_upload();
+            if (!polygons_.count) lights_.release_upload();
         });
     }
 
@@ -106,7 +109,7 @@ struct RenderSession::Impl
             {
                 const LaunchParams parameters{reinterpret_cast<RGB32f*>(image.memory.data),
                     image.width, image.height, scene_->handle(), camera_,
-                    surfaces_.view(), lights_.view(), options_.sampling};
+                    surfaces_.view(), lights_.view(), options_.sampling, polygons_};
                 std::memcpy(storage.data(), &parameters, sizeof(parameters));
             },
             [this](cuda::ConstDeviceMemoryView parameters)
@@ -133,11 +136,20 @@ RenderSession::RenderSession(
 )
 {
     validate_sampling(options.sampling);
-    const auto lights = detail::prepare_scene(source);
+    const auto lights = detail::prepare_scene(source, !options.lights.empty());
     impl_ = std::make_unique<Impl>(device, module, source, lights, options, report);
 }
 
 RenderSession::~RenderSession() noexcept = default;
+
+void RenderSession::set_lights(std::span<const LightSettings> lights)
+{
+    impl_->resources_.require_usable();
+    if (impl_->polygons_.count == 0 || lights.empty())
+        throw std::invalid_argument("set_lights requires an explicit, nonempty light list");
+    impl_->polygons_ = prepare_lights(lights);
+    impl_->resources_.invalidate_parameters();
+}
 
 void RenderSession::set_camera(const camera::Settings& settings)
 {

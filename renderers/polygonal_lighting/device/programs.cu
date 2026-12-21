@@ -43,8 +43,8 @@ __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surfa
         const float r = data.model == scene::MaterialModel::eon ? data.roughness.x : 0.0f;
         const auto view = bsdf::Eon{rgb, r}.prepare(cos_o);
         const auto projected = wo - ns * cos_o;
-        return pl::integrate_lights(params.surfaces, params.lights, params.sampling, pixel, hit,
-            surface, side, [&](vec3f wi, float cos_i) { return view.eval(cos_i, dot(projected, wi)); });
+        return pl::integrate_lights(params.polygons, params.surfaces, params.lights, params.sampling,
+            pixel, hit, surface, side, [&](vec3f wi, float cos_i) { return view.eval(cos_i, dot(projected, wi)); });
     }
     case scene::MaterialModel::metallic_roughness:
     {
@@ -55,8 +55,8 @@ __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surfa
         if (mr.roughness.x == mr.roughness.y || !interaction::try_shading_frame(ns, tangent, frame))
             frame = basis_from_unit_normal(ns);
         const auto local_wo = to_local(frame, wo);
-        return pl::integrate_lights(params.surfaces, params.lights, params.sampling, pixel, hit,
-            surface, side, [&](vec3f wi, float cos_i) {
+        return pl::integrate_lights(params.polygons, params.surfaces, params.lights, params.sampling,
+            pixel, hit, surface, side, [&](vec3f wi, float cos_i) {
                 const vec3f local_wi{dot(frame.x, wi), dot(frame.y, wi), cos_i};
                 return material.eval(local_wo, local_wi, bsdf::TransportMode::radiance);
             });
@@ -69,9 +69,11 @@ __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surfa
 
 __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel)
 {
+    float t_max = FLT_MAX;
+    const auto emission = pl::camera_emission(params.polygons, ray.origin, ray.direction, t_max);
     optixTraverse(params.traversable, cuda_interop::to_cuda(ray.origin), cuda_interop::to_cuda(ray.direction),
-        0.0f, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE, 0, 1, 0);
-    if (!optixHitObjectIsHit()) return {};
+        0.0f, t_max, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE, 0, 1, 0);
+    if (!optixHitObjectIsHit()) return emission;
 
     const pl::TriangleId hit{optixHitObjectGetInstanceId(), optixHitObjectGetPrimitiveIndex()};
     const auto bary = optixHitObjectGetTriangleBarycentrics();
