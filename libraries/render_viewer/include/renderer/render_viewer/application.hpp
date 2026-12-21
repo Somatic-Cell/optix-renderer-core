@@ -30,6 +30,8 @@ struct SourceInfo
     std::size_t visualization_index = 0;
     // 利用できない表示方式など，固定シーンについて利用者へ伝える説明
     std::string visualization_note{};
+    // この表示方式では，画像を受け取るたびに次の描画を要求する
+    std::optional<std::size_t> progressive_visualization{};
 };
 
 // このクラスはビューワのワーカースレッドが生成，操作，破棄する

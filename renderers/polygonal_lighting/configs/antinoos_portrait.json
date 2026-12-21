@@ -11,7 +11,7 @@
     "models": [
       {
         "id": "bust",
-        "path": "../../../assets/antinoos/Antinoos.stl"
+        "path": "../../../assets/antinoos/Antinoos_smooth.ply"
       },
       {
         "id": "light",
@@ -23,7 +23,7 @@
         "id": "plaster",
         "type": "eon",
         "reflectance": [1, 1, 1],
-        "roughness": 0.7
+        "roughness": 1.0
       },
       {
         "id": "amber",

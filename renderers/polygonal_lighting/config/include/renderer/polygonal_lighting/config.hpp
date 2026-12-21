@@ -18,6 +18,9 @@ struct RendererSettings
 {
     ImageExtent extent{800, 600};
     SamplingSettings sampling{};
+    Method method = Method::reference;
+    GgxDiffuse ggx_diffuse = GgxDiffuse::gltf;
+    std::uint32_t benchmark_frames = 0; // CLI のみ．0 は計測ループを省略
 };
 
 struct RenderConfig

@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <numbers>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -81,6 +82,46 @@ void check_both(renderer::RGB32f pixel, double expected)
         throw std::runtime_error("重なる二つの光源の積分が一致しません");
     }
 }
+
+void check_switch(renderer::scene::Scene source, pl::SessionOptions options)
+{
+    source.materials[0].eon_roughness.reset();
+    source.materials[0].metallic_roughness = renderer::scene::MetallicRoughness{.metallic = 1.0f};
+    options.lights.resize(1);
+    options.sampling.samples_per_light = 1;
+    options.ggx_diffuse = pl::GgxDiffuse::lambert;
+    options.progressive = true;
+    options.timing = true;
+    pl::RenderSession session(cuda::get_device(0), pl::module_path(u8"" RENDERER_MODULE_DIRECTORY),
+        std::move(source), options);
+    const auto first = render(session);
+    session.set_camera(options.camera);
+    const auto second = render(session);
+    session.wait_idle();
+    if (session.accumulated_samples_per_light() != 2 || !session.last_gpu_ms()
+        || !(first.r > 0 && second.r > 0 && first.r != second.r))
+        throw std::runtime_error("静止中の累積または GPU 計測に失敗しました");
+
+    session.set_method(pl::Method::ltc);
+    if (session.accumulated_samples_per_light() || session.last_gpu_ms())
+        throw std::runtime_error("手法変更前の標本数または GPU 時間が残っています");
+    const auto value = render(session);
+    // 正面，粗さ 1 の公開 LUT の端点．逆変換で正方形の高さだけが変わる．
+    constexpr double height = 1.1279296875;
+    constexpr double amplitude = 0.4 * 0.306884765625 + 0.6 * 0.000033974647521972656;
+    const double s = 1.0 / std::sqrt(1 + height * height);
+    const double expected = amplitude * 4 * s * std::atan(s) / std::numbers::pi;
+    if (!(std::abs(value.r - expected) < 1e-5 && value.g == 0 && value.b == 0))
+        throw std::runtime_error("公開 LUT の正面の積分が一致しません");
+
+    session.set_method(pl::Method::reference);
+    if (render(session).r != first.r || session.accumulated_samples_per_light() != 1)
+        throw std::runtime_error("手法変更後の初回標本が一致しません");
+    options.camera.pose.position.x += 0.1f;
+    session.set_camera(options.camera);
+    if (session.accumulated_samples_per_light())
+        throw std::runtime_error("カメラ移動で累積がリセットされません");
+}
 } // namespace
 
 int main()
@@ -109,6 +150,7 @@ try
         {.id = "blue", .type = pl::LightShape::polygon,
          .vertices = {{-2, -2, 2}, {-2, 2, 2}, {2, 2, 2}, {2, -2, 2}}, .radiance = {0, 0, 1}}
     };
+    check_switch(receiver, options);
     pl::RenderSession polygons(cuda::get_device(0), pl::module_path(u8"" RENDERER_MODULE_DIRECTORY),
         std::move(receiver), options);
     check_both(render(polygons), expected);

@@ -31,9 +31,13 @@ struct SessionOptions
     std::uint32_t frame_slots = 2;
     bool optix_validation = false;
     std::vector<LightSettings> lights;
+    Method method = Method::reference;
+    GgxDiffuse ggx_diffuse = GgxDiffuse::gltf;
+    bool progressive = false;
+    bool timing = false;
 };
 
-// 1 回の投入で独立した画像を 1 枚計算する．シーンと光源表はセッション内で共有する
+// 一次交差と材質表を共有し，手法ごとに別の raygen を使う．
 class RenderSession final
 {
 public:
@@ -45,10 +49,17 @@ public:
     RenderSession(const RenderSession&) = delete;
     RenderSession& operator=(const RenderSession&) = delete;
 
-    // 明示光源を使用するセッションで，次のフレームから光源全体を置き換える
+    // 明示光源を使用するセッションで，次のフレームから光源全体を置き換える．
     void set_lights(std::span<const LightSettings> lights);
     void set_camera(const camera::Settings& settings);
     [[nodiscard]] camera::Settings camera_settings() const;
+
+    void set_method(Method method);
+    [[nodiscard]] Method method() const noexcept;
+    [[nodiscard]] std::optional<std::string> ltc_unavailable_reason() const;
+    // 現在の条件で投入済みの標本数と，collect / wait_idle で回収した直近の GPU 時間．
+    [[nodiscard]] std::uint64_t accumulated_samples_per_light() const noexcept;
+    [[nodiscard]] std::optional<float> last_gpu_ms() const noexcept;
 
     [[nodiscard]] bool try_advance();
     void wait_for_frame_slot(std::stop_token stop);

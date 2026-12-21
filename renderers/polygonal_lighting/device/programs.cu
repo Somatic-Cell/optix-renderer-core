@@ -1,5 +1,6 @@
 #include "launch_params.hpp"
 #include "reference.hpp"
+#include "ltc.hpp"
 #include <renderer/bsdf/eon.hpp>
 #include <renderer/bsdf/metallic_roughness.hpp>
 #include <renderer/interaction/shading_frame.hpp>
@@ -22,6 +23,7 @@ using namespace renderer;
 namespace pl = renderer::polygonal_lighting::detail;
 
 // 材質選択と出射方向だけに依存する計算は光源ループの外で済ませる．
+template<bool analytic>
 __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surface,
     vec3f wo, pl::TriangleId hit, const optix_scene::MaterialData& data,
     vec2f uv, vec3f tangent, std::uint64_t pixel)
@@ -33,6 +35,12 @@ __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surfa
     const auto side = dot(ng, wo) >= 0.0f ? ng : -ng;
     const auto color = optix_scene::device::base_color(data, uv, 0.0f);
     const vec3f rgb{color.x, color.y, color.z};
+    if constexpr (analytic)
+    {
+        // 非対応の材質は投入前に拒否する．Lambert と EON(r=0) は単位変換だけで厳密に積分できる．
+        if (data.model != scene::MaterialModel::metallic_roughness)
+            return pl::integrate_ltc<false>(params.polygons, surface.position, side, ns, wo, {rgb, {}, {}});
+    }
     switch (data.model)
     {
     case scene::MaterialModel::lambert:
@@ -49,12 +57,36 @@ __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surfa
     case scene::MaterialModel::metallic_roughness:
     {
         const auto mr = optix_scene::device::metallic_roughness(data, uv, 0.0f);
-        const bsdf::MetallicRoughness material{
-            {__saturatef(rgb.x), __saturatef(rgb.y), __saturatef(rgb.z)}, mr.metallic, mr.roughness};
+        const vec3f base{__saturatef(rgb.x), __saturatef(rgb.y), __saturatef(rgb.z)};
+        const auto f0 = mr.metallic * base + (1.0f - mr.metallic) * 0.04f;
+        const auto diffuse = base * ((1.0f - mr.metallic) * 0.96f);
+        if constexpr (analytic)
+        {
+            // 公開 DDS のテクセル中心．MC 側の alpha 下限を知覚的粗さに戻す．
+            const float r = fmaxf(mr.roughness.x, sqrtf(bsdf::GgxDistribution::min_alpha));
+            const float u = (63.0f * r + 0.5f) / 64.0f;
+            const float v = (63.0f * sqrtf(1.0f - __saturatef(fabsf(cos_o))) + 0.5f) / 64.0f;
+            const auto m = tex2D<float4>(params.ltc_matrix, u, v);
+            const auto a = tex2D<float4>(params.ltc_amplitude, u, v);
+            return pl::integrate_ltc<true>(params.polygons, surface.position, side, ns, wo,
+                {diffuse, f0 * a.x + (1.0f - f0) * a.y, {m.x, m.y, m.z, m.w}});
+        }
         orthonormal_basis3f frame;
         if (mr.roughness.x == mr.roughness.y || !interaction::try_shading_frame(ns, tangent, frame))
             frame = basis_from_unit_normal(ns);
         const auto local_wo = to_local(frame, wo);
+        if (params.ggx_diffuse == polygonal_lighting::GgxDiffuse::lambert)
+        {
+            const bsdf::GgxReflection glossy{bsdf::GgxDistribution::from_roughness(mr.roughness), f0};
+            const bsdf::Lambert matte{diffuse};
+            return pl::integrate_lights(params.polygons, params.surfaces, params.lights, params.sampling,
+                pixel, hit, surface, side, [&](vec3f wi, float cos_i) {
+                    const vec3f local_wi{dot(frame.x, wi), dot(frame.y, wi), cos_i};
+                    return matte.eval_cosines(cos_o, cos_i, bsdf::TransportMode::radiance)
+                        + glossy.eval(local_wo, local_wi, bsdf::TransportMode::radiance);
+                });
+        }
+        const bsdf::MetallicRoughness material{base, mr.metallic, mr.roughness};
         return pl::integrate_lights(params.polygons, params.surfaces, params.lights, params.sampling,
             pixel, hit, surface, side, [&](vec3f wi, float cos_i) {
                 const vec3f local_wi{dot(frame.x, wi), dot(frame.y, wi), cos_i};
@@ -67,6 +99,7 @@ __device__ vec3f reflected_radiance(const interaction::SurfaceInteraction& surfa
     return {};
 }
 
+template<bool analytic>
 __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel)
 {
     float t_max = FLT_MAX;
@@ -111,20 +144,40 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel)
     const interaction::SurfaceInteraction surface{point, ng, ns};
     const auto wo = -ray.direction;
     return data.emission.eval(ng, wo)
-        + reflected_radiance(surface, wo, hit, data, uv, vec3f{tangent}, pixel);
+        + reflected_radiance<analytic>(surface, wo, hit, data, uv, vec3f{tangent}, pixel);
 }
-} // namespace
 
-extern "C" __global__ void __raygen__reference()
+template<bool analytic>
+__device__ void render_pixel()
 {
     const uint3 index = optixGetLaunchIndex();
     const auto pixel = static_cast<std::uint64_t>(index.y) * params.width + index.x;
     const auto ray = renderer::camera::generate_ray(params.camera,
         (static_cast<float>(index.x) + 0.5f) / static_cast<float>(params.width),
         (static_cast<float>(index.y) + 0.5f) / static_cast<float>(params.height));
-    const auto value = camera_value(ray, pixel);
-    params.pixels[pixel] = {value.x, value.y, value.z};
+    const auto value = camera_value<analytic>(ray, pixel);
+    RGB32f rgb{value.x, value.y, value.z};
+    if constexpr (!analytic)
+    {
+        if (params.history)
+        {
+            // 同一ストリーム内で各画素を 1 スレッドが所有．初回は履歴を読まない．
+            if (params.frame_weight < 1.0f)
+            {
+                const auto prev = params.history[pixel];
+                rgb.r = fmaf(params.frame_weight, rgb.r - prev.r, prev.r);
+                rgb.g = fmaf(params.frame_weight, rgb.g - prev.g, prev.g);
+                rgb.b = fmaf(params.frame_weight, rgb.b - prev.b, prev.b);
+            }
+            params.history[pixel] = rgb;
+        }
+    }
+    params.pixels[pixel] = rgb;
 }
+} // namespace
+
+extern "C" __global__ void __raygen__reference() { render_pixel<false>(); }
+extern "C" __global__ void __raygen__ltc() { render_pixel<true>(); }
 
 // 背景は raygen で判定する．
 extern "C" __global__ void __miss__background() {}

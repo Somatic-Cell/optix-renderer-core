@@ -5,6 +5,10 @@
 
 namespace renderer::polygonal_lighting
 {
+enum class Method : std::uint32_t { reference, ltc };
+// glTF は既存の Fresnel 依存の拡散項．公開 LTC と比較する場合は両手法で Lambert を使う．
+enum class GgxDiffuse : std::uint32_t { gltf, lambert };
+
 // 光源数に関係なく，発光する配置ごとに同じ数の面積標本を取る．
 struct SamplingSettings
 {

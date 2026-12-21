@@ -28,5 +28,10 @@ struct LaunchParams
     optix_scene::MeshLightTablesView lights;
     SamplingSettings sampling;
     PolygonLights polygons;
+    GgxDiffuse ggx_diffuse;
+    std::uint64_t ltc_matrix;
+    std::uint64_t ltc_amplitude;
+    RGB32f* history; // ビューワの MC のみ．出力スロットとは別に確保する
+    float frame_weight;
 };
 } // namespace renderer::polygonal_lighting

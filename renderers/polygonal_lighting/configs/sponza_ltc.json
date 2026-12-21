@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "polygonal_lighting",
+    "method": "ltc",
+    "ggx_diffuse": "lambert",
+    "width": 1280,
+    "height": 720,
+    "samples_per_light": 1,
+    "seed": 1
+  },
+  "scene": {
+    "models": [
+      { "id": "atrium", "path": "../../../assets/khronos_sponza/glTF/Sponza.gltf" }
+    ],
+    "instances": [
+      {
+        "id": "sponza",
+        "model": "atrium",
+        "material_mode": "metallic_roughness",
+        "material_adjustments": [
+          { "material_index": 8, "roughness_scale": 0.3 }
+        ]
+      }
+    ]
+  },
+  "lights": [
+    {
+      "id": "window",
+      "type": "rectangle",
+      "center": [-8.1, 1.4, -0.28],
+      "half_u": [0, 0, 1.05],
+      "half_v": [0, -1.05, 0],
+      "radiance": [12, 12, 12],
+      "two_sided": true
+    }
+  ],
+  "camera": {
+    "pose": {
+      "position": [-3.1, 1.25, -0.28],
+      "target": [-8.6, 0.45, -0.28],
+      "up": [0, 1, 0]
+    },
+    "projection": { "type": "pinhole", "vertical_fov_degrees": 64 }
+  },
+  "output": { "path": "../../../output/sponza_ltc.exr", "format": "exr" }
+}

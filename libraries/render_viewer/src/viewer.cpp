@@ -204,6 +204,9 @@ struct Viewer::Impl
         if (!image) return;
         latest_.emplace(std::move(*image));
         display_dirty_ = true;
+        // カメラや表示方式に変更があれば，次の要求にまとめてワーカーへ渡す
+        if (source_info_.progressive_visualization == source_info_.visualization_index)
+            render_requested_ = true;
         if (received_images_ != (std::numeric_limits<std::uint64_t>::max)()) ++received_images_;
         worker_status_ = execution_->status();
         if (!presenter_)
@@ -473,7 +476,7 @@ struct Viewer::Impl
                 }
             }
             
-            if (!source_info_.visualization_note.empty())
+            if (presenter_ && !source_info_.visualization_note.empty())
             {
                 ImGui::TextWrapped("%s", source_info_.visualization_note.c_str());
             }
@@ -523,7 +526,8 @@ struct Viewer::Impl
         const bool saving = snapshot_status_.phase == SnapshotPhase::saving;
         const bool busy = saving || (current.phase != ViewerPhase::idle && current.phase != ViewerPhase::failed);
         const std::string& message = !error_ && snapshot_status_.phase != SnapshotPhase::idle
-            && (saving || current.phase == ViewerPhase::idle)
+            && (saving || current.phase == ViewerPhase::idle
+                || (presenter_ && source_info_.progressive_visualization == source_info_.visualization_index))
             ? snapshot_status_.message : current.message;
         if (workspace_.draw(panels_, {message, busy})) window_.request_close();
         try

@@ -1,10 +1,13 @@
 #include <renderer/polygonal_lighting/config.hpp>
+#include <renderer/polygonal_lighting/prepare_lights.hpp>
 #include <renderer/app_support/camera_json.hpp>
 #include <renderer/app_support/config_file.hpp>
 #include <renderer/app_support/device_json.hpp>
 #include <renderer/app_support/output_json.hpp>
 #include <renderer/config_io/json_fields.hpp>
 
+#include <array>
+#include <string_view>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -13,6 +16,13 @@ namespace renderer::polygonal_lighting
 {
 namespace
 {
+constexpr std::array<std::pair<std::string_view, Method>, 2> methods{{
+    {"reference", Method::reference}, {"ltc", Method::ltc}
+}};
+constexpr std::array<std::pair<std::string_view, GgxDiffuse>, 2> diffuse_models{{
+    {"gltf", GgxDiffuse::gltf}, {"lambert", GgxDiffuse::lambert}
+}};
+
 // 遮蔽の有無は設定に含めない．旧シーンの shadows などは未知のキーとして拒否する．
 constexpr auto renderer_fields = [](auto& fields, auto& value)
 {
@@ -24,7 +34,32 @@ constexpr auto renderer_fields = [](auto& fields, auto& value)
     fields.field("height", value.extent.height);
     fields.field("samples_per_light", value.sampling.samples_per_light);
     fields.field("seed", value.sampling.seed);
+    fields.field("method", value.method, config_io::JsonEnumCodec{methods});
+    fields.field("ggx_diffuse", value.ggx_diffuse, config_io::JsonEnumCodec{diffuse_models});
+    fields.field("benchmark_frames", value.benchmark_frames);
     validate_sampling(value.sampling);
+};
+
+constexpr std::array<std::pair<std::string_view, LightShape>, 3> light_shapes{{
+    {"rectangle", LightShape::rectangle},
+    {"triangle", LightShape::triangle},
+    {"polygon", LightShape::polygon}
+}};
+
+constexpr auto light_fields = [](auto& fields, auto& value)
+{
+    fields.required("id", value.id);
+    fields.required("type", value.type, config_io::JsonEnumCodec{light_shapes});
+    if (value.type == LightShape::rectangle)
+    {
+        fields.required("center", value.center, config_io::JsonVector3Codec{});
+        fields.required("half_u", value.half_u, config_io::JsonVector3Codec{});
+        fields.required("half_v", value.half_v, config_io::JsonVector3Codec{});
+    }
+    else
+        fields.required("vertices", value.vertices, config_io::JsonArrayCodec<config_io::JsonVector3Codec>{});
+    fields.required("radiance", value.radiance, config_io::JsonVector3Codec{});
+    fields.field("two_sided", value.two_sided);
 };
 
 constexpr auto config_fields = [](auto& fields, auto& value)
@@ -33,6 +68,7 @@ constexpr auto config_fields = [](auto& fields, auto& value)
     fields.field("device", value.device);
     fields.required("renderer", value.renderer);
     fields.required("scene", value.scene);
+    fields.field("lights", value.lights, config_io::JsonArrayCodec{config_io::JsonObjectCodec{light_fields}});
     fields.field("camera", value.camera, app_support::CameraSettingsCodec{});
     fields.field("output", value.output, app_support::OutputSettingsCodec{});
 };
@@ -50,6 +86,7 @@ void validate_config(const RenderConfig& value)
     {
         throw std::invalid_argument(error.what());
     }
+    static_cast<void>(prepare_lights(value.lights));
     static_cast<void>(camera::prepare_camera(value.camera, value.renderer.extent));
 }
 } // namespace
