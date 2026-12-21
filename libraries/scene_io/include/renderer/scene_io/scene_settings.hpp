@@ -4,8 +4,10 @@
 #include <cuda_render_math/affine_transform.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,6 +29,18 @@ enum class MaterialMode
     metallic_roughness         // 上記に加え金属度，粗さ，定数発光を使う．その他のローブは除く
 };
 
+// モデル内の材質を名前または読み込み後の 0 始まりの番号で指定する．
+// Assimp の材質番号は元ファイルの配列順と異なる場合がある．
+struct MaterialAdjustment
+{
+    std::optional<std::string> material_name;
+    std::optional<std::uint32_t> material_index;
+    std::optional<float> metallic;  // 定数に置き換え，対応マップを除く
+    std::optional<float> roughness; // 同様に両軸を同じ値にする
+    std::optional<float> roughness_scale; // マップを保ち，両軸の係数に掛ける
+    std::optional<float> normal_scale;    // 法線マップの強度
+};
+
 // 一つのファイル内のノードをまとめて配置する
 struct ModelInstance
 {
@@ -39,6 +53,8 @@ struct ModelInstance
     // 名前で上書きしなかった材質にだけ適用する
     MaterialMode material_mode = MaterialMode::imported;
     bool flip_normal_y = false; // 接空間法線マップが -Y 規約のモデルで指定
+    std::optional<std::string> material_override{}; // この配置全体に一つの材質 ID を指定する
+    std::vector<MaterialAdjustment> material_adjustments{};
 };
 
 struct NamedMaterial

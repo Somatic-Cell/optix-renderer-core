@@ -39,8 +39,8 @@ inline std::optional<std::string> material_unavailable_reason(const scene::Scene
                 + (reason.empty() ? "" : " (" + reason + ")");
         }
         const auto& mr = material.metallic_roughness;
-        if (mr && !mr->valid())
-            return prefix() + "metallic and roughness must be in [0, 1]";
+        if (const auto* error = material.model_error())
+            return prefix() + error;
         bool normal = false;
         for (const auto& map : material.textures)
         {
@@ -70,7 +70,7 @@ inline std::optional<std::string> material_unavailable_reason(const scene::Scene
     return std::nullopt;
 }
 
-// 材質表示に光源は不要．未対応の反射モデルを Lambert として描画しない
+// 材質表示には影響しない，直接照明だけの制約を調べる
 inline std::optional<std::string> direct_lighting_unavailable_reason(const scene::Scene& source)
 {
     if (source.unimported_light_count != 0 && !source.allow_unimported_lights)
@@ -79,8 +79,6 @@ inline std::optional<std::string> direct_lighting_unavailable_reason(const scene
     for (const auto& instance : source.geometry.instances)
     {
         const auto& m = source.materials[instance.material_index];
-        if (m.metallic_roughness)
-            return "Material '" + m.name + "': metallic-roughness shading is not yet available";
         // 光源上のサンプル点ではマスクを評価しない．
         if (m.alpha_mode == scene::AlphaMode::mask
             && (m.emission.x > 0 || m.emission.y > 0 || m.emission.z > 0))

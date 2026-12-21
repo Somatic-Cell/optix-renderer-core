@@ -1,4 +1,6 @@
 #include <renderer/simple_raytracer/render_session.hpp>
+#include <renderer/bsdf/eon.hpp>
+#include <renderer/bsdf/metallic_roughness.hpp>
 #include <cuda_driver_wrapper/device.hpp>
 #include <cuda_driver_wrapper/device_memory.hpp>
 #include <cuda_driver_wrapper/event.hpp>
@@ -245,6 +247,98 @@ void check_metallic_roughness(CUdevice device, const std::filesystem::path& modu
         && session.statistics().light_table_builds == 0, "Incorrect metallic-roughness preview");
 }
 
+void check_metallic_roughness_lighting(CUdevice device, const std::filesystem::path& module,
+    const std::filesystem::path& image)
+{
+    auto source = scene();
+    // 受光点の UV は (0.5, 0.75)．上段の赤と緑の中点なので金属度と粗さの倍率は 0.5．
+    // U は +Y，V は -X に沿う．基底色と法線にマップがなくても UV が必要になる．
+    source.geometry.meshes[0].texcoords = {{0.3125f, 1}, {0.3125f, 0.5f}, {0.8125f, 0.75f}};
+    auto& m = source.materials[0];
+    m.reflectance = {}; // 基底色が黒でも誘電体の光沢反射は残る
+    m.source_file = image;
+    m.metallic_roughness = renderer::scene::MetallicRoughness{0.5f, 0.6f, 1.0f};
+    m.textures = {{renderer::scene::TextureSemantic::metallic, "orientation.png",
+                    0, renderer::scene::TextureChannel::green},
+                  {renderer::scene::TextureSemantic::roughness, "orientation.png"}};
+
+    // 異方性の軸の取り違えを検出できるよう，光源を +X 側に寄せる．
+    constexpr float center = 0.75f, half_width = 0.125f;
+    auto& panel = source.geometry.instances[1].object_to_world;
+    panel.linear(0, 0) = panel.linear(1, 1) = half_width;
+    panel.translation.x = center;
+    auto settings = options();
+    settings.direct.light_samples = 4096;
+    rt::RenderSession session(device, module, std::move(source), settings);
+    const auto actual = render(session);
+
+    // 光源を中点格子で面積積分する．局所座標は (Y, -X, Z)，両面の余弦は 1 / r．
+    const renderer::bsdf::MetallicRoughness material{{}, 0.25f, {0.3f, 0.5f}};
+    constexpr int n = 32;
+    constexpr float step = 2 * half_width / n;
+    vec3f sum{};
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+        {
+            const float x = center - half_width + (static_cast<float>(i) + 0.5f) * step;
+            const float y = -half_width + (static_cast<float>(j) + 0.5f) * step;
+            const vec3f delta{y, -x, 1};
+            const float r2 = dot(delta, delta);
+            sum += material.eval({0, 0, 1}, normalize(delta), renderer::bsdf::TransportMode::radiance)
+                / (r2 * r2);
+        }
+    const auto expected = cwise_mul(sum, vec3f{3, 2, 1}) * (step * step);
+    require(length(vec3f{actual.r, actual.g, actual.b} - expected) < 0.02f * length(expected),
+        "異方性 GGX の直接照明が粗さマップと接線方向を考慮した面積積分に一致しません");
+}
+
+void check_eon(CUdevice device, const std::filesystem::path& module)
+{
+    auto source = scene();
+    auto& m = source.materials[0];
+    m.eon_roughness = 0.8f;
+    const renderer::bsdf::Eon material{m.reflectance, *m.eon_roughness};
+    auto settings = options();
+    // 出射方向を斜めにして投影の符号も検証する．カメラの中心レイは原点に当たる．
+    settings.camera.pose.position = {0.1875f, 0, 0.25f};
+    source.geometry.instances[1].object_to_world.translation.x = 0.5f;
+    rt::RenderSession session(device, module, std::move(source), settings);
+    const auto actual = render(session);
+
+    constexpr int n = 64;
+    constexpr float step = 2.0f / n;
+    vec3f sum{};
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j)
+        {
+            const vec3f delta{(i + 0.5f) * step - 0.5f, (j + 0.5f) * step - 1.0f, 1};
+            const float r2 = dot(delta, delta);
+            sum += material.eval({0.6f, 0, 0.8f}, normalize(delta), renderer::bsdf::TransportMode::radiance)
+                / (r2 * r2);
+        }
+    const auto expected = cwise_mul(sum, vec3f{3, 2, 1}) * (step * step);
+    require(length(vec3f{actual.r, actual.g, actual.b} - expected) < 0.02f * length(expected),
+        "EON の直接照明が CPU の面積積分に一致しません");
+}
+
+void check_mirror(CUdevice device, const std::filesystem::path& module)
+{
+    auto source = scene();
+    source.materials[0].mirror = true;
+    auto settings = options();
+    settings.direct.light_samples = 1;
+    rt::RenderSession session(device, module, source, settings);
+    const auto reflected = render(session);
+    require(length(vec3f{reflected.r, reflected.g, reflected.b} - vec3f{1.8f, 0.8f, 0.2f}) < 1e-5f,
+        "完全鏡面に映る発光面の放射輝度が不正です");
+
+    // 非発光の配置を鏡面と発光面の間に置く．カメラからは鏡面が見えたまま．
+    source.geometry.instances[2].object_to_world.translation = {0, 0, -0.5f};
+    rt::RenderSession blocked(device, module, std::move(source), settings);
+    const auto dark = render(blocked);
+    require(dark.r == 0 && dark.g == 0 && dark.b == 0, "完全鏡面の反射レイが遮蔽物を通過しました");
+}
+
 void check_emission(CUdevice device, const std::filesystem::path& module)
 {
     auto source = scene();
@@ -318,6 +412,9 @@ int main(int argc, char** argv)
         check_alpha_mask(device, module, image);
         check_normal_map(device, module, image);
         check_metallic_roughness(device, module, image);
+        check_metallic_roughness_lighting(device, module, image);
+        check_eon(device, module);
+        check_mirror(device, module);
         check_emission(device, module);
         check_rejection_and_empty_lights(device, module);
     }

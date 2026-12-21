@@ -1,0 +1,38 @@
+#pragma once
+
+#include <renderer/app_support/device_settings.hpp>
+#include <renderer/camera/settings.hpp>
+#include <renderer/image_export/export_settings.hpp>
+#include <renderer/image_types/image_layout.hpp>
+#include <renderer/polygonal_lighting/sampling_settings.hpp>
+#include <renderer/scene_io/scene_settings.hpp>
+#include <nlohmann/json_fwd.hpp>
+
+#include <filesystem>
+
+namespace renderer::polygonal_lighting
+{
+struct RendererSettings
+{
+    ImageExtent extent{800, 600};
+    SamplingSettings sampling{};
+};
+
+struct RenderConfig
+{
+    app_support::DeviceSettings device;
+    RendererSettings renderer;
+    camera::Settings camera;
+    image_export::ExportSettings output{.path = "polygonal_lighting.png"};
+    scene_io::SceneSettings scene;
+};
+
+void from_json(const nlohmann::json& document, RendererSettings& value);
+void to_json(nlohmann::json& document, const RendererSettings& value);
+void from_json(const nlohmann::json& document, RenderConfig& value);
+void to_json(nlohmann::json& document, const RenderConfig& value);
+
+[[nodiscard]] RenderConfig load_render_config(const std::filesystem::path& path);
+void save_render_config(const std::filesystem::path& path, const RenderConfig& config);
+
+} // namespace renderer::polygonal_lighting

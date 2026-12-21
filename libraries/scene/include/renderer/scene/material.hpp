@@ -59,7 +59,7 @@ struct MetallicRoughness
 struct Material
 {
     std::string name{};
-    // Lambert の拡散反射率，または metallic-roughness の基底となる色の係数
+    // Lambert・完全鏡面の反射率，EON の単散乱アルベド，または metallic-roughness の基底となる色の係数
     cuda_render_math::vec3f reflectance{0.8f, 0.8f, 0.8f};
     cuda_render_math::vec3f emission{};
     bool two_sided_emission = false;
@@ -79,6 +79,20 @@ struct Material
     float alpha_cutoff = 0.5f;
     AlphaMode alpha_mode = AlphaMode::opaque;
     bool double_sided = false;
+    bool mirror = false; // 完全鏡面は明示的に選ぶ．粗さ 0 の GGX と区別する
+
+    std::optional<float> eon_roughness{}; // EON の r．0 も有効な指定
+
+    [[nodiscard]] const char* model_error() const noexcept
+    {
+        if ((mirror && (metallic_roughness || eon_roughness)) || (metallic_roughness && eon_roughness))
+            return "mirror, EON and metallic-roughness are mutually exclusive";
+        if (eon_roughness && !(*eon_roughness >= 0.0f && *eon_roughness <= 1.0f))
+            return "EON roughness must be in [0, 1]";
+        if (metallic_roughness && !metallic_roughness->valid())
+            return "metallic, roughness and roughness_y must be in [0, 1]";
+        return nullptr;
+    }
 
     // 定数材質の JSON では扱わないマップ強度と透過の設定を検出する．
     [[nodiscard]] bool has_non_constant_parameters() const noexcept

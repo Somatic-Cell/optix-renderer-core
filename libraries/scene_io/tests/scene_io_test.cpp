@@ -372,6 +372,80 @@ void check_metallic_roughness_override()
         && material.metallic_roughness->roughness_y == 0.75f, "異方性材質の読み書きに失敗しました");
 }
 
+void check_material_adjustments()
+{
+    auto document = Json::parse(R"({
+        "models": [{"id": "m", "path": "material_instances.gltf"}],
+        "materials": [{"id": "fixed"}],
+        "instances": [
+            {"id": "original", "model": "m", "material_mode": "metallic_roughness"},
+            {"id": "scaled", "model": "m", "material_mode": "metallic_roughness",
+             "material_adjustments": [{"material_index": 0, "roughness_scale": 0.5, "metallic": 0}]},
+            {"id": "constant", "model": "m", "material_mode": "metallic_roughness",
+             "material_adjustments": [{"material_name": "pbr_panel", "roughness": 0.25, "normal_scale": 0}]},
+            {"id": "all", "model": "m", "material_override": "fixed"}
+        ]
+    })");
+    auto settings = Json(document.get<scene_io::SceneSettings>()).get<scene_io::SceneSettings>();
+    scene_io::resolve_model_paths(settings, mesh_data_directory);
+    const auto scene = scene_io::build_scene(settings);
+    const auto& nodes = scene.geometry.instances;
+    using renderer::scene::TextureSemantic;
+    const auto& original = scene.materials.at(nodes.at(0).material_index);
+    const auto& scaled = scene.materials.at(nodes.at(2).material_index);
+    const auto& fixed = scene.materials.at(nodes.at(4).material_index);
+    require(nodes.at(2).material_index == nodes.at(3).material_index && original.textures.size() == 3
+        && scaled.textures.size() == 2 && scaled.metallic_roughness->metallic == 0
+        && scaled.metallic_roughness->roughness == original.metallic_roughness->roughness * 0.5f
+        && scaled.normal_scale == original.normal_scale && scaled.base_color_texture == original.base_color_texture,
+        "配置ごとの粗さ倍率，定数の金属度または共有範囲が不正です");
+    require(fixed.metallic_roughness->roughness == 0.25f && fixed.textures.size() == 1
+        && fixed.textures.front().semantic == TextureSemantic::metallic && fixed.alpha_mode == original.alpha_mode,
+        "定数に変更したチャネル以外の情報が失われました");
+    require(nodes.at(6).material_index == 0 && nodes.at(7).material_index == 0,
+        "配置全体に対する上書きが反映されません");
+
+    auto& scaled_instance = settings.instances[1];
+    scaled_instance.material_adjustments[0].roughness = 0.2f;
+    reject([&] { static_cast<void>(Json(settings)); }, "roughness_scale");
+    scaled_instance.material_adjustments[0].roughness.reset();
+    scaled_instance.material_overrides["pbr_panel"] = "fixed";
+    reject([&] { static_cast<void>(scene_io::build_scene(settings)); }, "conflicting");
+    scaled_instance.material_overrides.clear();
+    scaled_instance.material_adjustments[0].material_index = 999;
+    reject([&] { static_cast<void>(scene_io::build_scene(settings)); }, "unused");
+}
+
+void check_eon_override()
+{
+    auto document = lamp_settings();
+    auto& entry = document["materials"][0];
+    entry["type"] = "eon";
+    reject([&] { static_cast<void>(document.get<scene_io::SceneSettings>()); }, "roughness");
+    entry["roughness"] = 1.1f;
+    reject([&] { static_cast<void>(document.get<scene_io::SceneSettings>()); }, "roughness");
+    entry["roughness"] = 0.0f;
+    auto settings = document.get<scene_io::SceneSettings>();
+    const auto saved = Json(settings)["materials"][0];
+    require(saved["type"] == "eon" && saved["roughness"] == 0.0f, "粗さ 0 の EON を保存できません");
+    settings.materials[0].material.mirror = true;
+    reject([&] { static_cast<void>(Json(settings)); }, "EON");
+}
+
+void check_mirror_override()
+{
+    auto document = lamp_settings();
+    document["materials"][0]["type"] = "mirror";
+    auto settings = document.get<scene_io::SceneSettings>();
+    require(Json(settings)["materials"][0]["type"] == "mirror", "鏡面材質の種別が保存されません");
+    scene_io::resolve_model_paths(settings, data_directory);
+    const auto scene = scene_io::build_scene(settings);
+    require(scene.materials.front().mirror && scene.materials.front().reflectance.x == 0.3f,
+        "鏡面の反射率が読み込まれません");
+    settings.materials[0].material.metallic_roughness.emplace();
+    reject([&] { static_cast<void>(Json(settings)); }, "mirror");
+}
+
 void check_external_scene()
 {
     const auto path = data_directory / "scene.json";
@@ -398,6 +472,9 @@ int main()
         check_base_color_preview();
         check_masked_base_color_preview();
         check_metallic_roughness_override();
+        check_material_adjustments();
+        check_eon_override();
+        check_mirror_override();
     }
     catch (const std::exception& error)
     {

@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 960,
+    "height": 1200,
+    "visualization": "direct_lighting",
+    "direct_lighting": {
+      "light_samples": 384,
+      "seed": 1,
+      "shadows": true
+    }
+  },
+  "scene": {
+    "models": [
+      {
+        "id": "bust",
+        "path": "../../../assets/antinoos/Antinoos.stl"
+      },
+      {
+        "id": "light",
+        "path": "models/area_light.obj"
+      }
+    ],
+    "materials": [
+      {
+        "id": "plaster",
+        "type": "eon",
+        "reflectance": [1, 1, 1],
+        "roughness": 0.7
+      },
+      {
+        "id": "amber",
+        "type": "lambert",
+        "reflectance": [0, 0, 0],
+        "emission": [15.8, 3.45, 0.58]
+      },
+      {
+        "id": "teal",
+        "type": "lambert",
+        "reflectance": [0, 0, 0],
+        "emission": [0.06, 6.1, 6.9]
+      },
+      {
+        "id": "key",
+        "type": "lambert",
+        "reflectance": [0, 0, 0],
+        "emission": [11.8, 11.8, 11.8]
+      }
+    ],
+    "instances": [
+      {
+        "id": "antinoos",
+        "model": "bust",
+        "transform": [
+          [0.01, 0, 0, -0.42],
+          [0, 0, 0.01, 0],
+          [0, -0.01, 0, 0.45]
+        ],
+        "material_override": "plaster"
+      },
+      {
+        "id": "amber",
+        "model": "light",
+        "transform": [
+          [0.2216002, -0.60745011, -0.1410613, -0.61],
+          [-0.0, 0.33643391, -0.6121096, 1.18],
+          [0.1870651, 0.71959474, 0.16710339, 0.85]
+        ],
+        "material_overrides": {
+          "Panel": "amber"
+        }
+      },
+      {
+        "id": "teal",
+        "model": "light",
+        "transform": [
+          [-0.31836756, 0.56461243, 0.15827421, 0.79],
+          [0.0, 0.21078864, -1.27079116, 1.1],
+          [-0.22526007, -0.79798556, -0.22369422, -0.98]
+        ],
+        "material_overrides": {
+          "Panel": "teal"
+        }
+      },
+      {
+        "id": "key",
+        "model": "light",
+        "transform": [
+          [0.43666455, 0.52317591, 0.08720565, 0.9],
+          [0.0, 0.2676714, -0.57810616, 1.26],
+          [-0.28235452, 0.80909764, 0.13486455, 1.41]
+        ],
+        "material_overrides": {
+          "Panel": "key"
+        }
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [2.18, 0.42, 1.87],
+      "target": [0.08, 0.648, 0.037],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 33.3
+    }
+  },
+  "output": {
+    "path": "../../../output/antinoos_full.exr",
+    "format": "exr"
+  }
+}

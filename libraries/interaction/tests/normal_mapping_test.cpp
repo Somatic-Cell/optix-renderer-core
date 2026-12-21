@@ -31,6 +31,12 @@ void check_normal_mapping()
 
     const vec3f ns{0.8f, 0, 0.6f};
     const vec3f t{0.6f, 0, -0.8f};
+    orthonormal_basis3f frame;
+    if (!try_shading_frame(ns, {2, 0, 0}, frame) || !is_orthonormal(frame))
+        throw std::runtime_error("摂動後の法線に対して接線を直交化できません");
+    check(frame.x, t, "異方性の X 軸が接線方向に沿っていません");
+    if (try_shading_frame(ng, ng, frame))
+        throw std::runtime_error("法線に平行な接線から基底を作成しました");
     check(mapped_shading_normal(ng, ns, t, 1, {0, 0, 1}), ns, "平坦なマップで元の法線が変化しました");
     check(mapped_shading_normal(ng, ns, ns, 1, local), ns, "退化した接線を使用しています");
     check(mapped_shading_normal(ng, ns, t, 1, {1, 0, 0.1f}), ns, "幾何法線の裏側を向いています");

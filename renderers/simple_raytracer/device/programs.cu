@@ -1,7 +1,10 @@
 #include "launch_params.hpp"
 #include <renderer/optix_scene/triangle_hit.cuh>
 #include <renderer/optix_scene/material_sampling.cuh>
-#include <renderer/bsdf/lambert.hpp>
+#include <renderer/bsdf/eon.hpp>
+#include <renderer/bsdf/metallic_roughness.hpp>
+#include <renderer/bsdf/mirror.hpp>
+#include <renderer/interaction/shading_frame.hpp>
 #include <renderer/sampling/geometry.hpp>
 #include <renderer/interaction/surface_interaction.hpp>
 #include <cuda_render_math/cuda_vector_interop.hpp>
@@ -101,41 +104,28 @@ __device__ vec3f light_position(
     return {component(0, t.translation.x), component(1, t.translation.y), component(2, t.translation.z)};
 }
 
-__device__ vec3f direct_lighting_at(
-    const interaction::SurfaceInteraction& surface,
-    vec3f wo,
-    TriangleId source,
-    const optix_scene::MaterialData& data,
-    vec2f uv,
-    float normal_offset,
-    std::uint64_t pixel_index
-)
+__device__ vec3f light_normal(
+    const optix_scene::InstanceData& instance,
+    const optix_scene::TriangleMeshView& mesh,
+    unsigned int primitive)
 {
-    if (params.lights.count == 0) return {};
+    const auto n = transform_normal_from_inverse(
+        instance.world_to_object, mesh.geometric_normals[primitive]);
+    const float n2 = dot(n, n);
+    return (n2 >= FLT_MIN && n2 <= FLT_MAX) ? n * rsqrtf(n2) : normalize_robust(n);
+}
 
-    // 同じ交点の全光源サンプルで反射率を共有する．
-    const auto color = optix_scene::device::base_color(data, uv, 0.0f);
-    const bsdf::Lambert material{{color.x, color.y, color.z}};
-
-    const float cos_o = dot(surface.shading_normal, wo);
-
-    // 反射しない表面では光源サンプリング自体が不要
-    if (cos_o == 0.0f ||
-        (material.reflectance.x == 0.0f &&
-         material.reflectance.y == 0.0f &&
-         material.reflectance.z == 0.0f))
-    {
-        return {};
-    }
-
-    const auto side = dot(surface.geometric_normal, wo) >= 0.0f
-        ? surface.geometric_normal : -surface.geometric_normal;
-
-    const auto origin = params.direct.shadows
-        ? optix_scene::device::shadow_origin(
-            surface.position, side, normal_offset)
-        : surface.position;
-
+// BSDF の選択と交点ごとの準備をループの外で済ませる．
+// eval は余弦を含まない BRDF を返す．面積測度と立体角測度の変換はここで行う．
+template<class Eval>
+__device__ vec3f sample_mesh_lights(
+    const interaction::SurfaceInteraction& surface,
+    TriangleId source,
+    vec3f side,
+    vec3f origin,
+    std::uint64_t pixel_index,
+    Eval eval)
+{
     cuda_sampling::pcg32 rng(params.direct.seed, pixel_index);
     vec3f sum{};
 
@@ -175,29 +165,11 @@ __device__ vec3f direct_lighting_at(
 
         if (dot(side, wi) <= 0.0f) continue;
 
-        // Lambert の評価には局所座標の z 成分だけが必要
         const float cos_i = dot(surface.shading_normal, wi);
+        const auto f = eval(wi, cos_i);
+        if (f.x == 0.0f && f.y == 0.0f && f.z == 0.0f) continue;
 
-        const auto f = material.eval_cosines(
-            cos_o, cos_i, bsdf::TransportMode::radiance);
-
-        if (f.x == 0.0f && f.y == 0.0f && f.z == 0.0f)
-            continue;
-
-        // 有効な BRDF が得られた場合のみ光源法線を計算する
-        const auto n = transform_normal_from_inverse(
-            instance.world_to_object,
-            mesh.geometric_normals[primitive]);
-
-        const float n2 = dot(n, n);
-
-        // 通常は高速な正規化，極端な変換では頑健な正規化
-        const auto ng = (n2 >= FLT_MIN && n2 <= FLT_MAX)
-            ? n * rsqrtf(n2)
-            : normalize_robust(n);
-
-        const float cos_light = dot(ng, -wi);
-
+        const float cos_light = dot(light_normal(instance, mesh, primitive), -wi);
         const auto le =
             params.surfaces.materials[instance.material_index]
                 .emission.eval(cos_light);
@@ -233,6 +205,102 @@ __device__ vec3f direct_lighting_at(
     }
 
     return sum;
+}
+
+// 完全鏡面では反射方向が一意に決まる．最初の交点の発光だけを評価する．
+// 影用の any-hit で出発面と MASK の穴を除外し，最短交点まで探索する．
+__device__ vec3f mirror_lighting(
+    const interaction::SurfaceInteraction& surface, vec3f wo, TriangleId source,
+    vec3f side, vec3f origin, vec3f reflectance)
+{
+    const auto frame = basis_from_unit_normal(surface.shading_normal);
+    const auto sample = bsdf::Mirror{reflectance}.sample(
+        to_local(frame, wo), {}, bsdf::TransportMode::radiance);
+    const auto wi = to_world(frame, sample.wi);
+    if (dot(side, wi) <= 0.0f) return {};
+
+    // 終点は未定なので，除外する二つの ID に同じ出発面を渡す．
+    auto end = source;
+    optixTraverse(params.traversable, cuda_interop::to_cuda(origin), cuda_interop::to_cuda(wi),
+        FLT_MIN, FLT_MAX, 0.0f, OptixVisibilityMask(255), OPTIX_RAY_FLAG_NONE,
+        sbt::shadow, sbt::ray_count, 0, source.instance, source.primitive, end.instance, end.primitive);
+    if (!optixHitObjectIsHit()) return {};
+
+    const auto& instance = params.surfaces.instances[optixHitObjectGetInstanceId()];
+    const auto& mesh = params.surfaces.meshes[instance.mesh_index];
+    const auto ng = light_normal(instance, mesh, optixHitObjectGetPrimitiveIndex());
+    const auto le = params.surfaces.materials[instance.material_index].emission.eval(ng, -wi);
+    return cwise_mul(sample.weight, le);
+}
+
+__device__ vec3f direct_lighting_at(
+    const interaction::SurfaceInteraction& surface,
+    vec3f wo,
+    TriangleId source,
+    const optix_scene::MaterialData& data,
+    vec2f uv,
+    vec3f tangent,
+    float normal_offset,
+    std::uint64_t pixel_index)
+{
+    if (params.lights.count == 0) return {};
+    const float cos_o = dot(surface.shading_normal, wo);
+    if (cos_o == 0.0f) return {};
+
+    const auto color = optix_scene::device::base_color(data, uv, 0.0f);
+    const auto side = dot(surface.geometric_normal, wo) >= 0.0f
+        ? surface.geometric_normal : -surface.geometric_normal;
+    const auto origin = params.direct.shadows || data.model == scene::MaterialModel::mirror
+        ? optix_scene::device::shadow_origin(surface.position, side, normal_offset)
+        : surface.position;
+
+    // 黒い誘電体にも光沢反射がある．基底色だけで MR を除外しない．
+    const vec3f rgb{color.x, color.y, color.z};
+    if (data.model != scene::MaterialModel::metallic_roughness
+        && rgb.x == 0.0f && rgb.y == 0.0f && rgb.z == 0.0f)
+        return {};
+
+    switch (data.model)
+    {
+    case scene::MaterialModel::lambert:
+    {
+        const bsdf::Lambert material{rgb};
+        return sample_mesh_lights(surface, source, side, origin, pixel_index,
+            [&](vec3f, float cos_i) {
+                return material.eval_cosines(cos_o, cos_i, bsdf::TransportMode::radiance);
+            });
+    }
+    case scene::MaterialModel::eon:
+    {
+        const auto view = bsdf::Eon{rgb, data.roughness.x}.prepare(cos_o);
+        // 等方性なので接線基底を構築せず，wo の接平面成分を使う．
+        const auto projected = wo - surface.shading_normal * cos_o;
+        return sample_mesh_lights(surface, source, side, origin, pixel_index,
+            [&](vec3f wi, float cos_i) { return view.eval(cos_i, dot(projected, wi)); });
+    }
+    case scene::MaterialModel::metallic_roughness:
+    {
+        const auto mr = optix_scene::device::metallic_roughness(data, uv, 0.0f);
+        const bsdf::MetallicRoughness material{
+            {__saturatef(rgb.x), __saturatef(rgb.y), __saturatef(rgb.z)}, mr.metallic, mr.roughness};
+
+        // 異方性の軸は法線マップ適用後の接平面に射影する．
+        // 等方性や退化した接線では法線だけから正規直交基底を作る．
+        orthonormal_basis3f frame;
+        const auto ns = surface.shading_normal;
+        if (mr.roughness.x == mr.roughness.y || !interaction::try_shading_frame(ns, tangent, frame))
+            frame = basis_from_unit_normal(ns);
+        const auto local_wo = to_local(frame, wo);
+        return sample_mesh_lights(surface, source, side, origin, pixel_index,
+            [&](vec3f wi, float cos_i) {
+                const vec3f local_wi{dot(frame.x, wi), dot(frame.y, wi), cos_i};
+                return material.eval(local_wo, local_wi, bsdf::TransportMode::radiance);
+            });
+    }
+    case scene::MaterialModel::mirror:
+        return mirror_lighting(surface, wo, source, side, origin, rgb);
+    }
+    return {};
 }
 
 __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
@@ -282,15 +350,24 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
     if (!tables.materials) return ns * 0.5f + vec3f{0.5f};
     const auto& data = tables.materials[instance.material_index];
     const bool mapped = data.normal_texture != 0;
+    const bool direct = params.visualization == Visualization::direct_lighting;
+    const bool needs_uv = mapped || (direct &&
+        (data.base_color_texture || data.metallic_texture || data.roughness_texture));
+    const bool needs_tangent = mapped || (direct && data.roughness.x != data.roughness.y);
     vec2f uv{};
-    if (mapped || (params.visualization == Visualization::direct_lighting && data.base_color_texture))
+    vec4f tangent{};
+    if (needs_uv || needs_tangent)
     {
         const auto* face = tables.meshes[instance.mesh_index].vertex_indices + 3ull * hit.primitive;
-        uv = optix_scene::device::texture_coordinates(tables.texcoords[instance.mesh_index], face, bary);
+        if (needs_uv)
+            uv = optix_scene::device::texture_coordinates(tables.texcoords[instance.mesh_index], face, bary);
+        // 定数の異方性材質は UV がなくても既存の接線を使える．
+        if (needs_tangent)
+            tangent = optix_scene::device::world_tangent(tables, instance, face, bary);
         if (mapped)
         {
             const auto local = optix_scene::device::tangent_space_normal(data, uv, 0.0f);
-            ns = optix_scene::device::mapped_normal(tables, instance, face, bary, ng, ns, orientation, local);
+            ns = optix_scene::device::mapped_normal(instance, tangent, ng, ns, orientation, local);
         }
     }
     if (params.visualization == Visualization::shading_normal) return ns * 0.5f + vec3f{0.5f};
@@ -298,7 +375,8 @@ __device__ vec3f camera_value(const Ray& ray, std::uint64_t pixel_index)
         {__uint_as_float(px), __uint_as_float(py), __uint_as_float(pz)}, ng, ns};
     const auto le = data.emission.eval(ng, -ray.direction);
     // 発光する表面も，同じ材質に設定された反射率で直接照明を反射する．
-    return le + direct_lighting_at(surface, -ray.direction, hit, data, uv, __uint_as_float(offset), pixel_index);
+    return le + direct_lighting_at(surface, -ray.direction, hit, data, uv,
+        vec3f{tangent}, __uint_as_float(offset), pixel_index);
 }
 } // namespace
 
@@ -325,7 +403,9 @@ extern "C" __global__ void __closesthit__triangle()
     const auto* face = mesh.vertex_indices + 3ull * primitive;
     const auto hit = renderer::optix_scene::device::triangle_hit(mesh.positions[face[0]],
         mesh.positions[face[1]], mesh.positions[face[2]], mesh.geometric_normals[primitive],
-        params.visualization == Visualization::direct_lighting && params.direct.shadows);
+        params.visualization == Visualization::direct_lighting
+            && (params.direct.shadows || params.surfaces.materials[instance.material_index].model
+                == renderer::scene::MaterialModel::mirror));
     auto normal = hit.normal;
     if (mesh.shading_normals && params.visualization != Visualization::geometric_normal)
     {

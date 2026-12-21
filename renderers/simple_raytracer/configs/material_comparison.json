@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 960,
+    "height": 540,
+    "visualization": "direct_lighting",
+    "direct_lighting": {
+      "light_samples": 128,
+      "seed": 1,
+      "shadows": true
+    }
+  },
+  "scene": {
+    "models": [
+      {"id": "strip", "path": "models/lamp_floor.obj"},
+      {"id": "light", "path": "models/area_light.obj"}
+    ],
+    "materials": [
+      {"id": "matte", "type": "lambert", "reflectance": [0.72, 0.50, 0.25]},
+      {
+        "id": "metal",
+        "type": "metallic_roughness",
+        "base_color": [0.72, 0.50, 0.25],
+        "metallic": 1.0,
+        "roughness": 0.4
+      },
+      {"id": "polished", "type": "mirror", "reflectance": [0.72, 0.50, 0.25]},
+      {"id": "white", "reflectance": [0, 0, 0], "emission": [2, 2, 2]}
+    ],
+    "instances": [
+      {
+        "id": "left", "model": "strip",
+        "translation": [-2.6, 0, 0], "scale": [0.32, 1, 1],
+        "material_overrides": {"Floor": "matte"}
+      },
+      {
+        "id": "center", "model": "strip",
+        "scale": [0.32, 1, 1],
+        "material_overrides": {"Floor": "metal"}
+      },
+      {
+        "id": "right", "model": "strip",
+        "translation": [2.6, 0, 0], "scale": [0.32, 1, 1],
+        "material_overrides": {"Floor": "polished"}
+      },
+      {
+        "id": "panel", "model": "light",
+        "translation": [0, 3.5, -2], "scale": [12, 1, 2],
+        "material_overrides": {"Panel": "white"}
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [0, 5, 8],
+      "target": [0, 0, 1.2],
+      "up": [0, 1, 0]
+    },
+    "projection": {"type": "pinhole", "vertical_fov_degrees": 43}
+  },
+  "output": {
+    "path": "../../../output/material_comparison.exr",
+    "format": "exr"
+  }
+}

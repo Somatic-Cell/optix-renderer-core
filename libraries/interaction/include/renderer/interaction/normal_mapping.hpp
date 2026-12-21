@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cuda_render_math/vector_geometry.hpp>
+#include <renderer/interaction/shading_frame.hpp>
 
 #include <cfloat>
 
@@ -48,21 +48,9 @@ cuda_render_math::vec3f mapped_shading_normal(
 ) noexcept
 {
     using namespace cuda_render_math;
-    // B と N の外積で T を再構成し，補間や非一様スケールで生じた N 方向の成分を除く
-    auto b = cross(ns, t);
-    const float b2 = dot(b, b);
-    if (b2 >= FLT_MIN && b2 <= FLT_MAX)
-    {
-        b *= cuda_render_math::rsqrt(b2);
-    }
-
-    else if (!try_normalize(b, b))
-    {
-        return ns;
-    }
-
-    const auto tangent = cross(b, ns);
-    const auto n = tangent * local.x + b * (sign * local.y) + ns * local.z;
+    orthonormal_basis3f frame;
+    if (!try_shading_frame(ns, t, frame)) return ns;
+    const auto n = frame.x * local.x + frame.y * (sign * local.y) + ns * local.z;
     // 不正なマップや裏側へ抜ける法線では，摂動前のシェーディング法線を使う．
     const float n2 = dot(n, n);
     if (!(n2 >= FLT_MIN && n2 <= FLT_MAX && local.z >= 0.0f && dot(n, ng) >= 0.0f))

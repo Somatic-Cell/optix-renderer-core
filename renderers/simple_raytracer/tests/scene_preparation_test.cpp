@@ -112,19 +112,22 @@ void check_metallic_roughness()
     auto& mesh = source.geometry.meshes[0];
     auto& mr = source.materials[0].metallic_roughness.emplace();
     const auto preview = [&] { return rt::detail::prepare_scene(source, rt::Visualization::metallic_roughness); };
+    const auto direct = [&] { return rt::detail::prepare_scene(source, rt::Visualization::direct_lighting); };
     const auto prepared = preview();
-    require(prepared.materials_available && prepared.direct_lighting_unavailable_reason
-        && mesh.tangents.empty(), "等方性の材質表示に不要な接線を要求しています");
-    rejects([&] { static_cast<void>(rt::detail::prepare_scene(source, rt::Visualization::direct_lighting)); });
+    require(prepared.materials_available && !prepared.direct_lighting_unavailable_reason
+        && direct().materials_available && mesh.tangents.empty(),
+        "等方性の定数材質で接線や UV なしに直接照明を利用できません");
     mr.roughness_y = 0.25f;
     rejects(preview); // 接線も UV0 もない
+    rejects(direct);
     mesh.texcoords = {{0, 0}, {1, 0}, {0, 1}};
-    require(preview().materials_available && mesh.tangents.size() == 3,
+    require(direct().materials_available && mesh.tangents.size() == 3,
         "法線マップなしの異方性材質に接線が生成されません");
     mesh.texcoords.clear();
-    require(preview().materials_available, "既存の接線のある定数材質に UV を要求しています");
+    require(direct().materials_available, "既存の接線のある定数材質に UV を要求しています");
     mr.metallic = (std::numeric_limits<float>::quiet_NaN)();
     rejects(preview);
+    rejects(direct);
 }
 
 void check_alpha_mask()

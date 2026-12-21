@@ -5,6 +5,7 @@ target_link_libraries(renderer_bsdf INTERFACE cuda_render_math::cuda_render_math
 
 if(BUILD_TESTING)
     renderer_add_test(lambert_bsdf SOURCES tests/lambert_test.cpp LINK renderer::bsdf LABELS cpu)
+    renderer_add_test(eon_bsdf SOURCES tests/eon_test.cpp LINK renderer::bsdf LABELS cpu material)
     renderer_add_test(ggx_bsdf SOURCES tests/ggx_test.cpp LINK renderer::bsdf LABELS cpu material)
     renderer_add_test(metallic_roughness_bsdf SOURCES tests/metallic_roughness_test.cpp LINK renderer::bsdf LABELS cpu material)
 endif()

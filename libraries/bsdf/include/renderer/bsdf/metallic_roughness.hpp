@@ -70,15 +70,15 @@ private:
     [[nodiscard]] CUDA_RENDER_MATH_HD vec3f eval_upper(
         vec3f wo, vec3f wi, float cos_m, float d, TransportMode mode) const noexcept
     {
-        // Schlick は F0 に関してアフィン．光沢は混合後の F0，拡散は誘電体の透過分を使う．
-        // 拡散側の (1 - metallic)(1 - 0.04) は構築時に反射率に含めてある．
+        // Schlick は F0 に関してアフィン．光沢は混合後の F0，拡散は誘電体の透過分を使う
+        // 拡散側の (1 - metallic)(1 - 0.04) は構築時に反射率に含めてある
         const float w = schlick_weight(cos_m);
         const auto f = f0_ + (1.0f - f0_) * w;
         return diffuse_.eval_cosines(wo.z, wi.z, mode) * (1.0f - w)
             + f * (d * ggx_.visibility(wo, wi));
     }
 
-    // ローブ選択に限り，巨視的法線での Fresnel と拡散反射率の RGB 平均を重みとする．
+    // ローブ選択に限り，巨視的法線での Fresnel と拡散反射率の RGB 平均を重みとする
     [[nodiscard]] CUDA_RENDER_MATH_HD float specular_probability(float cos_o) const noexcept
     {
         const auto rho = diffuse_.reflectance;

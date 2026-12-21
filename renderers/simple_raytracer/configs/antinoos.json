@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 960,
+    "height": 1200,
+    "visualization": "direct_lighting",
+    "direct_lighting": {
+      "light_samples": 256,
+      "seed": 1,
+      "shadows": true
+    }
+  },
+  "scene": {
+    "models": [
+      {
+        "id": "bust",
+        "path": "../../../assets/antinoos/Antinoos.stl"
+      },
+      {
+        "id": "light",
+        "path": "models/area_light.obj"
+      }
+    ],
+    "materials": [
+      {
+        "id": "plaster",
+        "type": "eon",
+        "reflectance": [0.8, 0.8, 0.8],
+        "roughness": 0.7
+      },
+      {
+        "id": "orange",
+        "type": "lambert",
+        "reflectance": [0, 0, 0],
+        "emission": [8.35, 2.25, 0.51]
+      },
+      {
+        "id": "teal",
+        "type": "lambert",
+        "reflectance": [0, 0, 0],
+        "emission": [0.065, 7.35, 7.75]
+      }
+    ],
+    "instances": [
+      {
+        "id": "antinoos",
+        "model": "bust",
+        "transform": [
+          [0.01, 0, 0, -0.42],
+          [0, 0, 0.01, 0],
+          [0, -0.01, 0, 0.45]
+        ],
+        "material_override": "plaster"
+      },
+      {
+        "id": "key",
+        "model": "light",
+        "transform": [
+          [0.59806492, -0.07864882, -0.01482865, -0.095],
+          [0.0, 0.19869177, -0.91145769, 1.1],
+          [0.04814929, 0.97690119, 0.18418739, 1.28]
+        ],
+        "material_overrides": {
+          "Panel": "orange"
+        }
+      },
+      {
+        "id": "rim",
+        "model": "light",
+        "transform": [
+          [-0.36880048, 0.59776484, 0.20521166, 0.79],
+          [0.0, 0.26483252, -1.20536803, 1.2],
+          [-0.29135238, -0.75666435, -0.2597616, -0.9]
+        ],
+        "material_overrides": {
+          "Panel": "teal"
+        }
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [1.73, 0.36, 1.48],
+      "target": [0.07, 0.879, 0.114],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 28.7
+    }
+  },
+  "output": {
+    "path": "../../../output/antinoos.exr",
+    "format": "exr"
+  }
+}

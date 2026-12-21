@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "polygonal_lighting",
+    "width": 800,
+    "height": 600,
+    "samples_per_light": 64,
+    "seed": 1
+  },
+  "scene": {
+    "models": [
+      { "id": "quad", "path": "models/area_light.obj" }
+    ],
+    "materials": [
+      { "id": "plaster", "type": "eon", "reflectance": [1, 1, 1], "roughness": 0.7 },
+      { "id": "white", "type": "lambert", "reflectance": [0, 0, 0], "emission": [5, 5, 5] }
+    ],
+    "instances": [
+      {
+        "id": "receiver",
+        "model": "quad",
+        "transform": [[4, 0, 0, 0], [0, -1, 0, 0], [0, 0, -4, 0]],
+        "material_override": "plaster"
+      },
+      {
+        "id": "light",
+        "model": "quad",
+        "transform": [[1.3, 0, 0, -0.4], [0, 1, 0, 1], [0, 0, 0.8, 0]],
+        "material_override": "white"
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [1.5, 1.8, 4.5],
+      "target": [0, 0.25, 0],
+      "up": [0, 1, 0]
+    },
+    "projection": { "type": "pinhole", "vertical_fov_degrees": 38 }
+  },
+  "output": { "path": "../../../output/eon_d1.exr", "format": "exr" }
+}

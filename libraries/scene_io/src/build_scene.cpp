@@ -44,7 +44,8 @@ void check_append(std::size_t count, std::size_t additional)
 }
 
 // 明示されたモードの入力だけを残す．Lambert 変換では PBR と発光を引き継がない．
-scene::Material convert_material(const scene::Material& source, MaterialMode mode)
+scene::Material convert_material(const scene::Material& source, MaterialMode mode,
+    const MaterialAdjustment& adjustment = {})
 {
     using scene::TextureSemantic;
     scene::Material result;
@@ -58,10 +59,25 @@ scene::Material convert_material(const scene::Material& source, MaterialMode mod
     if (mr)
     {
         result.metallic_roughness = source.metallic_roughness.value_or(scene::MetallicRoughness{});
+        auto& params = *result.metallic_roughness;
+        if (adjustment.metallic) params.metallic = *adjustment.metallic;
+        if (adjustment.roughness)
+        {
+            params.roughness = *adjustment.roughness;
+            params.roughness_y.reset();
+        }
+        if (adjustment.roughness_scale)
+        {
+            params.roughness *= *adjustment.roughness_scale;
+            if (params.roughness_y) *params.roughness_y *= *adjustment.roughness_scale;
+            if (!params.valid())
+                throw std::invalid_argument("Material '" + source.name + "': scaled roughness outside [0, 1]");
+        }
         result.emission = source.emission;
         result.two_sided_emission = source.two_sided_emission;
     }
 
+    bool has_normal_map = false;
     for (const auto& texture : source.textures)
     {
         const auto semantic = texture.semantic;
@@ -79,11 +95,17 @@ scene::Material convert_material(const scene::Material& source, MaterialMode mod
 
         if (semantic == TextureSemantic::normal)
         {
-            if (!preserve_normal || source.normal_scale == 0.0f) continue;
-            result.normal_scale = source.normal_scale;
+            has_normal_map = true;
+            const float scale = adjustment.normal_scale.value_or(source.normal_scale);
+            if (!preserve_normal || scale == 0.0f) continue;
+            result.normal_scale = scale;
         }
         else if (mr && (semantic == TextureSemantic::metallic || semantic == TextureSemantic::roughness))
         {
+            // 同じ画像でも，定数に置き換えたチャネルだけを外す．
+            if ((semantic == TextureSemantic::metallic && adjustment.metallic)
+                || (semantic == TextureSemantic::roughness && adjustment.roughness))
+                continue;
             // 係数が省略されたマップでは 1 を使い，明示された 0 はそのままにする．
             if (!source.metallic_roughness && semantic == TextureSemantic::metallic)
                 result.metallic_roughness->metallic = 1.0f;
@@ -98,6 +120,9 @@ scene::Material convert_material(const scene::Material& source, MaterialMode mod
         static_cast<void>(scene::external_texture_path(source, texture));
         result.textures.push_back(texture);
     }
+
+    if (adjustment.normal_scale && !has_normal_map)
+        throw std::invalid_argument("Material '" + source.name + "': normal_scale requires a normal map");
 
     if (preserve_mask)
     {
@@ -209,23 +234,30 @@ scene::Scene build_scene(const SceneSettings& settings)
         const auto& model = found->second;
         std::map<std::uint32_t, std::uint32_t> replacements;
 
-        for (const auto& [name, replacement] : placement.material_overrides)
+        const auto by_name = [&](const std::string& name)
         {
             const auto source = model.material_names.find(name);
             if (source == model.material_names.end())
-            {
-                throw std::invalid_argument("Instance '" + placement.id
-                    + "': material_overrides refers to unknown model material '" + name + "'");
-            }
-                
+                throw std::invalid_argument("Instance '" + placement.id + "': unknown model material '" + name + "'");
             if (source->second.size() != 1)
-            {
                 throw std::invalid_argument("Instance '" + placement.id
                     + "': model material name '" + name + "' is ambiguous");
-            }
+            return source->second.front();
+        };
+        for (const auto& [name, replacement] : placement.material_overrides)
+            replacements.emplace(by_name(name), material_ids.at(replacement));
 
-            replacements.emplace(source->second.front(), material_ids.at(replacement));
+        // 番号はモデル内で解決する．同じ配置の同じ材質を参照する全メッシュで一つの結果を共有する．
+        std::map<std::uint32_t, const MaterialAdjustment*> adjustments;
+        for (const auto& a : placement.material_adjustments)
+        {
+            const auto index = a.material_index ? *a.material_index : by_name(*a.material_name);
+            if (replacements.contains(index) || !adjustments.emplace(index, &a).second)
+                throw std::invalid_argument("Instance '" + placement.id
+                    + "': conflicting settings for material " + std::to_string(index));
         }
+        const auto uniform = placement.material_override
+            ? material_ids.at(*placement.material_override) : 0u;
 
         check_append(result.geometry.instances.size(), model.instances.size());
         
@@ -236,29 +268,46 @@ scene::Scene build_scene(const SceneSettings& settings)
             instance.mesh_index += model.mesh_offset;
             instance.material_index += model.material_offset;
             const auto replacement = replacements.find(source.material_index);
-            if (replacement != replacements.end())
+            if (placement.material_override || replacement != replacements.end())
             {
-                instance.material_index = replacement->second;
+                instance.material_index = placement.material_override ? uniform : replacement->second;
                 instance.uses_vertex_colors = false;
             }
             else if (placement.material_mode != MaterialMode::imported)
             {
-                const auto key = std::pair{instance.material_index, placement.material_mode};
-                const auto [entry, inserted] = converted_materials.try_emplace(key);
-                if (inserted)
+                const auto adjustment = adjustments.find(source.material_index);
+                if (adjustment != adjustments.end())
                 {
                     check_append(result.materials.size(), 1);
-                    entry->second = index32(result.materials.size());
-                    result.materials.push_back(convert_material(
-                        result.materials[instance.material_index], placement.material_mode));
+                    const auto index = index32(result.materials.size());
+                    result.materials.push_back(convert_material(result.materials[instance.material_index],
+                        placement.material_mode, *adjustment->second));
+                    replacements.emplace(source.material_index, index);
+                    adjustments.erase(adjustment);
+                    instance.material_index = index;
                 }
-                instance.material_index = entry->second;
+                else
+                {
+                    const auto key = std::pair{instance.material_index, placement.material_mode};
+                    const auto [entry, inserted] = converted_materials.try_emplace(key);
+                    if (inserted)
+                    {
+                        check_append(result.materials.size(), 1);
+                        entry->second = index32(result.materials.size());
+                        result.materials.push_back(convert_material(
+                            result.materials[instance.material_index], placement.material_mode));
+                    }
+                    instance.material_index = entry->second;
+                }
+                instance.uses_vertex_colors = false;
+            }
+            if (placement.material_mode != MaterialMode::imported)
+            {
                 const auto& material = result.materials[instance.material_index];
                 if ((!material.base_color_texture.empty() || !material.textures.empty())
                     && result.geometry.meshes[instance.mesh_index].texcoords.empty())
                     throw std::invalid_argument("Instance '" + placement.id + "/" + source.name
                         + "' has a texture but no UV0");
-                instance.uses_vertex_colors = false;
             }
 
             instance.object_to_world = placement.object_to_world * source.object_to_world;
@@ -274,6 +323,9 @@ scene::Scene build_scene(const SceneSettings& settings)
                 
             result.geometry.instances.push_back(std::move(instance));
         }
+        if (!adjustments.empty())
+            throw std::invalid_argument("Instance '" + placement.id + "': unknown or unused model material "
+                + std::to_string(adjustments.begin()->first));
     }
     return result;
 }

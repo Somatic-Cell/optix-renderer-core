@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 1280,
+    "height": 720,
+    "visualization": "direct_lighting",
+    "direct_lighting": {
+      "light_samples": 64,
+      "seed": 1,
+      "shadows": true
+    }
+  },
+  "scene": {
+    "allow_unimported_lights": true,
+    "models": 
+    [
+      {"id": "atrium", "path": "../../../assets/main_sponza/NewSponza_Main_glTF_003.gltf"},  
+      {"id": "light", "path": "models/area_light.obj"}
+    ],
+    "materials": [
+      {
+        "id": "ceiling_light",
+        "type": "lambert",
+        "reflectance": [0.0, 0.0, 0.0],
+        "emission": [8.0, 8.0, 8.0]
+      }
+    ],
+    "instances": [
+      {
+        "id": "sponza",
+        "model": "atrium",
+        "material_mode": "metallic_roughness"
+      },
+      {
+        "id": "panel",
+        "model": "light",
+        "translation": [0.0, 4.5, -0.25],
+        "scale": [6.0, 1.0, 2.8],
+        "material_overrides": {"Panel": "ceiling_light"}
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [7.2, 1.45, -0.28],
+      "target": [-4.0, 1.3, -0.28],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 55.0
+    }
+  },
+  "output": {
+    "path": "../../../output/sponza_khronos_direct.exr",
+    "format": "exr"
+  }
+}

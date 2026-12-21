@@ -52,11 +52,9 @@ using cuda_render_math::vec3f;
     return cuda_render_math::vec4f{transform_vector(instance.object_to_world, t), a.w};
 }
 
-[[nodiscard]] __device__ inline vec3f mapped_normal(const SurfaceTablesView& tables,
-    const InstanceData& instance, const std::uint32_t* face, float2 bary,
-    vec3f ng, vec3f ns, float orientation, vec3f local)
+[[nodiscard]] __device__ inline vec3f mapped_normal(const InstanceData& instance,
+    cuda_render_math::vec4f t, vec3f ng, vec3f ns, float orientation, vec3f local)
 {
-    const auto t = world_tangent(tables, instance, face, bary);
     if (t.w == 0.0f) return ns;
     return interaction::mapped_shading_normal(ng, ns, vec3f{t}, t.w * orientation * instance.normal_y_sign, local);
 }

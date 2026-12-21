@@ -88,11 +88,19 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
     result.alpha_cutoff = material.alpha_cutoff;
     result.alpha_mode = material.alpha_mode;
     result.double_sided = material.double_sided;
-    if (material.metallic_roughness)
+    if (const auto* error = material.model_error())
+        throw std::invalid_argument("Material '" + material.name + "': " + error);
+    if (material.mirror)
+        result.model = scene::MaterialModel::mirror;
+    else if (material.eon_roughness)
+    {
+        // EON は等方性．既存の粗さ領域を使い，GGX の α への変換は行わない．
+        result.model = scene::MaterialModel::eon;
+        result.roughness = {*material.eon_roughness, *material.eon_roughness};
+    }
+    else if (material.metallic_roughness)
     {
         const auto& mr = *material.metallic_roughness;
-        if (!mr.valid())
-            throw std::invalid_argument("Invalid metallic-roughness parameters: " + material.name);
         result.model = scene::MaterialModel::metallic_roughness;
         result.metallic = mr.metallic;
         result.roughness = {mr.roughness, mr.roughness_y.value_or(mr.roughness)};
@@ -132,6 +140,8 @@ MaterialData prepare_material(const scene::Material& material, std::uint32_t ind
         case TextureSemantic::metallic:
         case TextureSemantic::roughness:
         {
+            if (material.mirror || material.eon_roughness)
+                throw std::invalid_argument("Mirror and EON cannot use metallic-roughness maps: " + material.name);
             auto& input = ref.semantic == TextureSemantic::metallic ? metallic : roughness;
             if (input)
                 throw std::invalid_argument("Multiple textures for the same input: " + ref.source);

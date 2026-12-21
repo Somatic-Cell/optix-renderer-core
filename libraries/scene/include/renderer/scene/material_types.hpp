@@ -10,7 +10,9 @@ namespace renderer::scene
 enum class MaterialModel : std::uint8_t
 {
     lambert,
-    metallic_roughness
+    metallic_roughness,
+    mirror,
+    eon
 };
 
 // マップと係数を合成した値．粗さはまだ GGX の α に変換していない．

@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "simple_raytracer",
+    "width": 1280,
+    "height": 720,
+    "visualization": "direct_lighting",
+    "direct_lighting": {
+      "light_samples": 256,
+      "seed": 1,
+      "shadows": true
+    }
+  },
+  "scene": {
+    "models": [
+      {
+        "id": "atrium",
+        "path": "../../../assets/khronos_sponza/glTF/Sponza.gltf"
+      },
+      {
+        "id": "light",
+        "path": "models/area_light.obj"
+      }
+    ],
+    "materials": [
+      {
+        "id": "window",
+        "type": "lambert",
+        "reflectance": [0, 0, 0],
+        "emission": [12, 12, 12],
+        "two_sided_emission": true
+      }
+    ],
+    "instances": [
+      {
+        "id": "sponza",
+        "model": "atrium",
+        "material_mode": "metallic_roughness",
+        "material_adjustments": [
+          {
+            "material_index": 8,
+            "roughness_scale": 0.3
+          }
+        ]
+      },
+      {
+        "id": "panel",
+        "model": "light",
+        "transform": [
+          [0.0, -1.0, 0.0, -8.1],
+          [0.0, 0.0, -2.1, 1.4],
+          [2.1, 0.0, 0.0, -0.28]
+        ],
+        "material_overrides": {
+          "Panel": "window"
+        }
+      }
+    ]
+  },
+  "camera": {
+    "pose": {
+      "position": [-3.1, 1.25, -0.28],
+      "target": [-8.6, 0.45, -0.28],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 64
+    }
+  },
+  "output": {
+    "path": "../../../output/sponza_floor.exr",
+    "format": "exr"
+  }
+}

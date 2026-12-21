@@ -4,6 +4,7 @@
 #include <renderer/config_io/json_path.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <set>
 #include <optional>
@@ -113,6 +114,29 @@ constexpr std::array<std::pair<std::string_view, MaterialMode>, 5> material_mode
     {"metallic_roughness", MaterialMode::metallic_roughness}
 }};
 
+struct AdjustmentCodec
+{
+    static constexpr auto fields = [](auto& binder, auto& value)
+    {
+        binder.optional_field("material_name", value.material_name);
+        binder.optional_field("material_index", value.material_index);
+        binder.optional_field("metallic", value.metallic);
+        binder.optional_field("roughness", value.roughness);
+        binder.optional_field("roughness_scale", value.roughness_scale);
+        binder.optional_field("normal_scale", value.normal_scale);
+    };
+
+    void read(const nlohmann::json& document, MaterialAdjustment& value) const
+    {
+        config_io::read_json_fields_in_place(document, value, fields);
+    }
+
+    nlohmann::json write(const MaterialAdjustment& value) const
+    {
+        return config_io::write_json_fields(value, fields);
+    }
+};
+
 struct InstanceCodec
 {
     void read(const nlohmann::json& document, ModelInstance& value) const
@@ -121,6 +145,8 @@ struct InstanceCodec
         fields.required("id", value.id);
         fields.required("model", value.model);
         fields.field("material_overrides", value.material_overrides);
+        fields.optional_field("material_override", value.material_override);
+        fields.field("material_adjustments", value.material_adjustments, config_io::JsonArrayCodec<AdjustmentCodec>{});
         fields.field("material_mode", value.material_mode, config_io::JsonEnumCodec{material_modes});
         fields.field("flip_normal_y", value.flip_normal_y);
 
@@ -147,6 +173,9 @@ struct InstanceCodec
         fields.required("id", value.id);
         fields.required("model", value.model);
         fields.field("transform", value.object_to_world, TransformCodec{});
+        fields.optional_field("material_override", value.material_override);
+        if (!value.material_adjustments.empty())
+            fields.field("material_adjustments", value.material_adjustments, config_io::JsonArrayCodec<AdjustmentCodec>{});
         if (!value.material_overrides.empty())
             fields.field("material_overrides", value.material_overrides);
         if (value.material_mode != MaterialMode::imported)
@@ -162,7 +191,8 @@ struct MaterialCodec
     static constexpr auto fields = [](auto& binder, auto& value)
     {
         auto& material = value.material;
-        std::string type = material.metallic_roughness ? "metallic_roughness" : "lambert";
+        std::string type = material.metallic_roughness ? "metallic_roughness"
+            : material.mirror ? "mirror" : material.eon_roughness ? "eon" : "lambert";
         binder.required("id", value.id);
         binder.field("type", type);
         if (type == "metallic_roughness")
@@ -175,10 +205,18 @@ struct MaterialCodec
             binder.field("roughness", mr.roughness);
             binder.optional_field("roughness_y", mr.roughness_y);
         }
-        else if (type == "lambert")
+        else if (type == "lambert" || type == "mirror" || type == "eon")
+        {
+            if constexpr (std::is_same_v<decltype(binder), config_io::JsonObjectReader&>)
+            {
+                material.mirror = type == "mirror";
+                if (type == "eon") material.eon_roughness.emplace();
+            }
+            if (type == "eon") binder.required("roughness", *material.eon_roughness);
             binder.field("reflectance", material.reflectance, config_io::JsonVector3Codec{});
+        }
         else
-            throw std::invalid_argument("type: expected 'lambert' or 'metallic_roughness'");
+            throw std::invalid_argument("type: expected 'lambert', 'eon', 'mirror' or 'metallic_roughness'");
         binder.field("emission", material.emission, config_io::JsonVector3Codec{});
         binder.field("two_sided_emission", material.two_sided_emission);
     };
@@ -234,12 +272,12 @@ void validate_scene_settings(const SceneSettings& value)
         const auto& mr = definition.metallic_roughness;
         validate_color(definition.reflectance, true, prefix + (mr ? ".base_color" : ".reflectance"));
         validate_color(definition.emission, false, prefix + ".emission");
-        if (mr && !mr->valid())
-            throw std::invalid_argument(prefix + ": metallic, roughness and roughness_y must be in [0, 1]");
+        if (const auto* error = definition.model_error())
+            throw std::invalid_argument(prefix + ": " + error);
         if (definition.requires_override || definition.has_non_constant_parameters()
             || definition.double_sided || !definition.textures.empty()
             || !definition.base_color_texture.empty())
-            throw std::invalid_argument(prefix + ": scene overrides must be constant Lambert or metallic-roughness materials");
+            throw std::invalid_argument(prefix + ": scene overrides must be constant Lambert, EON, mirror or metallic-roughness materials");
     }
     for (std::size_t i = 0; i < value.instances.size(); ++i)
     {
@@ -251,6 +289,37 @@ void validate_scene_settings(const SceneSettings& value)
         if (!models.contains(instance.model))
             throw std::invalid_argument(prefix + ".model: unknown model '" + instance.model + "'");
         validate_transform(instance.object_to_world, prefix);
+        if (instance.material_override)
+        {
+            if (!materials.contains(*instance.material_override))
+                throw std::invalid_argument(prefix + ".material_override: unknown material '" + *instance.material_override + "'");
+            if (!instance.material_overrides.empty() || !instance.material_adjustments.empty()
+                || instance.material_mode != MaterialMode::imported)
+                throw std::invalid_argument(prefix + ".material_override: cannot combine with other material settings");
+        }
+        for (std::size_t j = 0; j < instance.material_adjustments.size(); ++j)
+        {
+            const auto key = prefix + ".material_adjustments[" + std::to_string(j) + "]";
+            const auto& a = instance.material_adjustments[j];
+            if (a.material_name.has_value() == a.material_index.has_value())
+                throw std::invalid_argument(key + ": specify exactly one of material_name and material_index");
+            if (a.material_name) validate_name(*a.material_name, key + ".material_name");
+            if (!a.metallic && !a.roughness && !a.roughness_scale && !a.normal_scale)
+                throw std::invalid_argument(key + ": missing adjustment");
+            if (a.roughness && a.roughness_scale)
+                throw std::invalid_argument(key + ": roughness and roughness_scale are mutually exclusive");
+            if (instance.material_mode != MaterialMode::metallic_roughness
+                && (instance.material_mode != MaterialMode::normal_mapped_lambert
+                    || a.metallic || a.roughness || a.roughness_scale))
+                throw std::invalid_argument(key + ": incompatible material_mode");
+            const auto unit = [](auto v) { return !v || (*v >= 0 && *v <= 1); };
+            if (!unit(a.metallic) || !unit(a.roughness))
+                throw std::invalid_argument(key + ": metallic and roughness must be in [0, 1]");
+            if (a.roughness_scale && (!std::isfinite(*a.roughness_scale) || *a.roughness_scale < 0))
+                throw std::invalid_argument(key + ": roughness_scale must be finite and nonnegative");
+            if (a.normal_scale && !std::isfinite(*a.normal_scale))
+                throw std::invalid_argument(key + ": normal_scale must be finite");
+        }
         for (const auto& [source, target] : instance.material_overrides)
         {
             validate_name(source, prefix + ".material_overrides");
