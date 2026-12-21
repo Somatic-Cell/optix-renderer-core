@@ -3,6 +3,8 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <numbers>
+#include <string_view>
 
 using namespace renderer;
 using namespace renderer::eon_path_tracer;
@@ -53,6 +55,39 @@ void check(const char* name)
         throw std::runtime_error("Rectangle integral mismatch");
 }
 
+// 単位白色の一様入射だけを仮定した 1 反射の検査．乱数空間の中点求積で
+// Var[f cos / q] を見積もる．シーンの可視性，間接光，GPU 時間は含めない．
+template<class Proposal>
+double weight_variance(const Surface& surface)
+{
+    constexpr int n = 1024;
+    const Proposal q{surface};
+    double sum = 0.0, sum2 = 0.0;
+    for (int i = 0; i < n; ++i)
+    for (int j = 0; j < n; ++j)
+    {
+        const double w = q.sample({(i + 0.5f) / n, (j + 0.5f) / n}).weight.x;
+        sum += w;
+        sum2 += w * w;
+    }
+    const double mean = sum / (n * n);
+    return sum2 / (n * n) - mean * mean;
+}
+
+void report_variance()
+{
+    std::cout << "degrees,cosine,cltc_uniform,atc5_t0_safe,atc_over_cltc\n";
+    for (const float angle : {0.0f, 45.0f, 60.0f, 67.5f, 75.0f, 85.0f})
+    {
+        const float t = angle * std::numbers::pi_v<float> / 180.0f;
+        const Surface surface{{vec3f{1.0f}, 1.0f}, {std::sin(t), 0.0f, std::cos(t)}};
+        const double cltc = weight_variance<CltcUniformProposal>(surface);
+        const double atc = weight_variance<Atc5Proposal>(surface);
+        std::cout << angle << ',' << weight_variance<CosineProposal>(surface) << ','
+                  << cltc << ',' << atc << ',' << atc / cltc << '\n';
+    }
+}
+
 void check_atc5()
 {
     const vec3f wo{std::sqrt(0.96f), 0.0f, 0.2f};
@@ -74,9 +109,14 @@ void check_atc5()
 }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 try
 {
+    if (argc == 2 && std::string_view{argv[1]} == "--variance")
+    {
+        report_variance();
+        return 0;
+    }
     check_atc5();
     check<CosineProposal>("cosine");
     check<CltcUniformProposal>("cltc_uniform");

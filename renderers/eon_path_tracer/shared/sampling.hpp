@@ -12,6 +12,17 @@ using bsdf::TransportMode;
 
 enum class Integrator : unsigned { pt, nee_mis };
 
+// ワールド +Y が天頂．両極に同じ値を指定すると一様な環境光になる．
+struct Environment
+{
+    vec3f zenith, nadir;
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD vec3f radiance(vec3f wi) const noexcept
+    {
+        return nadir + (zenith - nadir) * (0.5f * (1.0f + wi.y));
+    }
+};
+
 // どの提案分布も，同じ局所座標と EON の評価値を使う．
 struct Surface
 {
@@ -46,15 +57,19 @@ struct CosineProposal
 struct CltcUniformProposal
 {
     Surface surface;
+    bsdf::Eon::Proposal prepared{surface.wo, surface.eon.roughness};
 
     [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wi) const
     {
-        return surface.eon.pdf(surface.wo, wi, TransportMode::radiance);
+        return prepared.pdf(wi);
     }
 
     [[nodiscard]] CUDA_RENDER_MATH_HD bsdf::BsdfSample sample(vec2f u) const
     {
-        return surface.eon.sample_2d(surface.wo, u, TransportMode::radiance);
+        const auto s = prepared.sample_2d(u);
+        if (surface.eon.roughness == 0.0f && s.probability > 0.0f)
+            return {s.wi, surface.eon.reflectance, s.probability};
+        return surface.weighted(s.wi, s.probability);
     }
 };
 

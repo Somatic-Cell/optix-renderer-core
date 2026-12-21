@@ -33,7 +33,7 @@ void check_scene(const scene::Scene& source)
 {
     scene::validate_scene(source);
     if (source.unimported_light_count)
-        throw std::invalid_argument("Use only the single rectangular light in the config");
+        throw std::invalid_argument("Specify lighting in the config, not in the model");
     for (const auto& instance : source.geometry.instances)
     {
         const auto& m = source.materials[instance.material_index];
@@ -92,6 +92,19 @@ void save_result(const Config& c, const fs::path& stem, const std::string& metho
     };
     write("beauty", &Pixel::beauty);
     write("indirect", &Pixel::indirect);
+    if (c.write_variance)
+    {
+        // CSV と同じ 1 経路の標本分散をグレースケールで保存．GPU 側にバッファを追加しない．
+        const double channels = 3.0 * (spp - 1);
+        for (std::size_t i = 0; i < pixels.size(); ++i)
+        {
+            const float v = static_cast<float>((std::max)(0.0f, pixels[i].beauty.m2) / channels);
+            image.pixels[i] = {v, v, v};
+        }
+        auto file = stem;
+        file += "_" + method + "_beauty_variance.exr";
+        image_io::write_exr(file, image);
+    }
     csv.flush();
 }
 } // namespace
@@ -100,7 +113,7 @@ int run(const std::filesystem::path& path, const std::filesystem::path& modules)
 {
     const auto c = load_config(path);
     const auto camera_data = camera::prepare_camera(c.camera, c.extent);
-    const auto light = emitter::prepare_rectangle(c.light);
+    const auto light = c.light ? emitter::prepare_rectangle(*c.light) : emitter::Rectangle{};
     const auto source = scene_io::build_scene(c.scene);
     check_scene(source);
     const auto device = app_support::initialize_cli_device(c.device, modules, std::cout);
@@ -142,14 +155,18 @@ int run(const std::filesystem::path& path, const std::filesystem::path& modules)
     csv.precision(12);
     csv << "method,image,region,spp,max_bounces,seed,gpu_ms,mean_channel,mean_sample_variance,estimated_rmse\n";
 
-    for (const auto& [name, sampler] : samplers)
+    // all では連続する 3 seed で各サンプラが先頭，中間，末尾を一度ずつ担当する．
+    constexpr auto sampler_count = samplers.size() - 1;
+    static_assert(samplers.back().second == Sampler::all);
+    const auto offset = c.sampler == Sampler::all ? (c.seed % sampler_count + sampler_count - 1) % sampler_count : 0;
+    for (std::size_t i = 0; i < sampler_count; ++i)
     {
+        const auto& [name, sampler] = samplers[(i + offset) % sampler_count];
         // sampler を省略した既存 JSON は従来通り二手法だけを実行する．
-        if (sampler == Sampler::all) continue;
         if (!c.sampler && sampler == Sampler::atc5_t0_safe) continue;
         if (c.sampler && *c.sampler != Sampler::all && *c.sampler != sampler) continue;
 
-        const auto raygen = "__raygen__" + std::string(name);
+        const auto raygen = (c.environment ? "__raygen__env_" : "__raygen__") + std::string(name);
         optix_backend::TrianglePipeline pipeline(optix, module,
             {raygen.c_str(), "__miss__black", hitgroups, 10});
         optix_backend::TriangleShaderBindingTable sbt;
@@ -165,7 +182,7 @@ int run(const std::filesystem::path& path, const std::filesystem::path& modules)
             {
                 const LaunchParams p{reinterpret_cast<Pixel*>(results.device_ptr()), width, height,
                     geometry.handle(), surfaces.view(), camera_data, light, seed, c.max_bounces,
-                    first, count, integrator};
+                    first, count, integrator, c.environment.value_or(Environment{})};
                 cuda::copy_host_to_device(parameters.view(), std::as_bytes(std::span(&p, 1)));
                 cuda::record_event(start, stream);
                 optix_backend::check_optix(optixLaunch(pipeline.handle(), stream.handle(),

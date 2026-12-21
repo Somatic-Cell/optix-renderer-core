@@ -83,20 +83,20 @@ struct Path
     }
 };
 
-template<class Proposal>
+template<class Proposal, bool UseEnvironment>
 __device__ Path trace_path(Ray ray, pcg32& directions, pcg32& lights)
 {
     Path path;
-    const bool nee = params.integrator == Integrator::nee_mis;
+    const bool nee = !UseEnvironment && params.integrator == Integrator::nee_mis;
     vec3f beta{1.0f};
     float previous_pdf = 0.0f;
     // point は直前の真の交点．始点の数値オフセットを光源の PDF に含めない．
     vec3f point = ray.origin;
     for (unsigned depth = 0; ; ++depth)
     {
-        const float t = light_distance(params.light, point, ray.direction);
+        const float t = UseEnvironment ? 0.0f : light_distance(params.light, point, ray.direction);
         // 上限回数の BSDF 標本から光源への接続も残す（NEE の相補重み）．
-        if (depth == params.max_bounces && t == 0.0f) break;
+        if (!UseEnvironment && depth == params.max_bounces && t == 0.0f) break;
         const float end = t > 0.0f ? t - dot(ray.origin - point, ray.direction) : FLT_MAX;
         if (!(end > 0.0f)) break;
         optixTraverse(params.traversable, cuda_interop::to_cuda(ray.origin),
@@ -104,7 +104,13 @@ __device__ Path trace_path(Ray ray, pcg32& directions, pcg32& lights)
             OPTIX_RAY_FLAG_DISABLE_ANYHIT, 0, 1, 0);
         if (!optixHitObjectIsHit())
         {
-            if (t > 0.0f && dot(params.light.normal, ray.direction) < 0.0f)
+            if constexpr (UseEnvironment)
+            {
+                // 背景は黒．最後の反射を含め，表面から環境に届いた経路だけを数える．
+                if (depth > 0)
+                    path.add(depth, cwise_mul(beta, params.environment.radiance(ray.direction)));
+            }
+            else if (t > 0.0f && dot(params.light.normal, ray.direction) < 0.0f)
             {
                 const float w = nee && depth > 0
                     ? mis_weight(previous_pdf, light_pdf(params.light, ray.direction, t * t)) : 1.0f;
@@ -150,7 +156,7 @@ __device__ std::uint64_t sample_seed(std::uint64_t sample)
 }
 
 // サンプラごとに raygen を分け，経路上でサンプラを選択する分岐を持たない．
-template<class Proposal>
+template<class Proposal, bool UseEnvironment = false>
 __device__ void render_pixel()
 {
     const auto index = optixGetLaunchIndex();
@@ -166,7 +172,7 @@ __device__ void render_pixel()
         // 光源用には 32 bit の標本番号と重ならないキーと，後半の画素数分のストリームを使う．
         pcg32 lights(sample_seed((std::uint64_t{1} << 32) + sample),
             pixel + std::uint64_t{params.width} * params.height);
-        const auto path = trace_path<Proposal>(ray, directions, lights);
+        const auto path = trace_path<Proposal, UseEnvironment>(ray, directions, lights);
         const float inv = 1.0f / static_cast<float>(sample + 1);
         result.beauty.add(path.direct + path.indirect, inv);
         result.indirect.add(path.indirect, inv);
@@ -179,6 +185,9 @@ __device__ void render_pixel()
 extern "C" __global__ void __raygen__cosine()       { render_pixel<CosineProposal>(); }
 extern "C" __global__ void __raygen__cltc_uniform() { render_pixel<CltcUniformProposal>(); }
 extern "C" __global__ void __raygen__atc5_t0_safe() { render_pixel<Atc5Proposal>(); }
+extern "C" __global__ void __raygen__env_cosine()       { render_pixel<CosineProposal, true>(); }
+extern "C" __global__ void __raygen__env_cltc_uniform() { render_pixel<CltcUniformProposal, true>(); }
+extern "C" __global__ void __raygen__env_atc5_t0_safe() { render_pixel<Atc5Proposal, true>(); }
 extern "C" __global__ void __miss__black() {}
 
 extern "C" __global__ void __closesthit__eon()

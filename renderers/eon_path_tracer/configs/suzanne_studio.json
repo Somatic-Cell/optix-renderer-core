@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "eon_path_tracer",
+    "width": 960,
+    "height": 768,
+    "sampler": "all",
+    "integrator": "pt",
+    "spp": 50,
+    "write_variance": true,
+    "max_bounces": 50,
+    "seed": 1
+  },
+  "scene": {
+    "models": [
+      { "id": "head", "path": "../models/Suzanne.ply" }
+    ],
+    "materials": [
+      { "id": "matte", "type": "eon", "reflectance": [1, 1, 1], "roughness": 1.0 }
+    ],
+    "instances": [
+      { "id": "suzanne", "model": "head", "material_override": "matte" }
+    ]
+  },
+  "environment": {
+    "zenith": [1.16, 1.32, 1.49],
+    "nadir": [0.84, 0.68, 0.51]
+  },
+  "camera": {
+    "pose": {
+      "position": [1.85, 0.55, 4.5],
+      "target": [0.15, -0.075, -0.055],
+      "up": [0, 1, 0]
+    },
+    "projection": { "type": "pinhole", "vertical_fov_degrees": 28.5 }
+  },
+  "roi": { "x": 260, "y": 90, "width": 240, "height": 90 },
+  "output": { "path": "../../../output/eon_pt/compare/suzanne_studio.exr", "format": "exr" }
+}

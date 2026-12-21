@@ -92,24 +92,116 @@ struct Eon
         return prepare(wo.z).eval(wi.z, wo.x * wi.x + wo.y * wi.y);
     }
 
+    // 同じ出射方向で光源標本の PDF と経路継続の両方を計算するときに共有する．
+    // 提案分布は反射率に依存しない．方向は wo と同じ局所座標，密度は立体角測度．
+    struct Proposal : private Cltc
+    {
+        struct DirectionSample
+        {
+            vec3f wi;
+            float probability;
+        };
+
+        CUDA_RENDER_MATH_HD Proposal(vec3f wo, float r) noexcept
+            : Cltc(wo.z, r), cos_o(wo.z), pu(r == 0.0f ? 0.0f : uniform_fraction(wo.z, r))
+        {
+            const float l2 = wo.x * wo.x + wo.y * wo.y;
+            axis = l2 > 0.0f ? vec2f{wo.x, wo.y} * cuda_render_math::rsqrt(l2) : vec2f{1.0f, 0.0f};
+            // 変換前 cosine のクリップによる条件付けとローブ選択確率を含める．
+            uniform_term = pu * (0.5f * inv_pi);
+            cltc_factor = (1.0f - pu) * inv_pi / area_fraction;
+        }
+
+        [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wi) const noexcept
+        {
+            if (!same_hemisphere(cos_o, wi.z)) return 0.0f;
+            wi.z = cuda_render_math::abs(wi.z);
+            if (pu == 0.0f) return sampling::cosine_hemisphere_pdf(wi.z);
+            return positive_pdf(wi);
+        }
+
+        // Listing 4．第 1 乱数を選択したローブの区間で再写像する．
+        [[nodiscard]] CUDA_RENDER_MATH_HD DirectionSample sample_2d(vec2f u) const noexcept
+        {
+            // 半球一様サンプラは z = 1 - x を使う．pu=0 では再写像は恒等．
+            const float x = u.x < pu ? 1.0f - u.x / pu : (u.x - pu) / (1.0f - pu);
+            return sample({u.x, {(cuda_render_math::min)(x, 0x1.fffffep-1f), u.y}});
+        }
+
+        [[nodiscard]] CUDA_RENDER_MATH_HD DirectionSample sample(BsdfSampleInput u) const noexcept
+        {
+            if (cos_o == 0.0f) return {};
+            // 一様半球の投影半径² = 1 - (1 - x)²．warp 内で選ぶローブが
+            // 異なっても sqrt と方位角の sincos は一度で済む．
+            const bool uniform = u.component < pu;
+            const float x = u.direction.x;
+            const auto disk = sampling::sample_uniform_disk_polar(
+                {uniform ? x * (2.0f - x) : x, u.direction.y});
+            DirectionSample result;
+            if (pu == 0.0f)
+            {
+                const vec3f wi{disk, cuda_render_math::sqrt(1.0f - x)};
+                result = {wi, sampling::cosine_hemisphere_pdf(wi.z)};
+            }
+            else if (uniform)
+            {
+                const vec3f wi{disk, 1.0f - x};
+                result = {wi, positive_pdf(wi)};
+            }
+            else result = sample_cltc(disk);
+
+            if (result.wi.z <= 0.0f) return {};
+            result.wi.z = cuda_render_math::copysign(result.wi.z, cos_o);
+            return result;
+        }
+
+    private:
+        float cos_o, pu, uniform_term, cltc_factor;
+        vec2f axis;
+
+        // NEE と一様ローブで使用する逆変換．h = adj(M) wi．
+        [[nodiscard]] CUDA_RENDER_MATH_HD float positive_pdf(vec3f wi) const noexcept
+        {
+            const float x = axis.x * wi.x + axis.y * wi.y;
+            const float y = axis.x * wi.y - axis.y * wi.x;
+            const float minor_xz = a - b * d;
+            const vec3f h{c * (x - b * wi.z), minor_xz * y, c * (a * wi.z - d * x)};
+            const float scale = c * minor_xz / dot(h, h);
+            return uniform_term + cltc_factor * (cuda_render_math::max)(0.0f, h.z) * scale * scale;
+        }
+
+        [[nodiscard]] CUDA_RENDER_MATH_HD DirectionSample sample_cltc(vec2f disk) const noexcept
+        {
+            // クリップで残る水平断面に円板を写す．d の符号で切り詰める側が決まる．
+            const float edge = cuda_render_math::sqrt(1.0f - disk.y * disk.y);
+            const float x = cuda_render_math::copysign(edge * (1.0f - area_fraction), d)
+                - area_fraction * disk.x;
+            const float z = cuda_render_math::sqrt((cuda_render_math::max)(0.0f,
+                1.0f - disk.y * disk.y - x * x));
+            const float tx = a * x + b * z;
+            const float ty = c * disk.y;
+            const vec3f t{axis.x * tx - axis.y * ty, axis.y * tx + axis.x * ty, d * x + z};
+            const float l2 = dot(t, t);
+            const float il = cuda_render_math::rsqrt(l2);
+            // 順変換の立体角ヤコビアンは det(M) / |t|³．正規化前の長さと基底の z を再利用する．
+            const float det = c * (a - b * d);
+            const float p = uniform_term + cltc_factor * z * l2 * (l2 * il) / det;
+            return {t * il, p};
+        }
+    };
+
     [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wo, vec3f wi, TransportMode) const noexcept
     {
         if (!same_hemisphere(wo.z, wi.z)) return 0.0f;
-        wi.z = cuda_render_math::abs(wi.z);
-        if (roughness == 0.0f) return sampling::cosine_hemisphere_pdf(wi.z);
+        if (roughness == 0.0f) return sampling::cosine_hemisphere_pdf(cuda_render_math::abs(wi.z));
         return Proposal{wo, roughness}.pdf(wi);
     }
 
-    // Listing 4．第 1 成分でローブを選んで区間を再写像し，2 次元のまま標本化する．
-    // sample() と共通の混合 PDF を返す．u は [0, 1)²．
     [[nodiscard]] CUDA_RENDER_MATH_HD BsdfSample sample_2d(
         vec3f wo, vec2f u, TransportMode mode) const noexcept
     {
         if (roughness == 0.0f) return sample(wo, {0.0f, u}, mode);
-        const float pu = uniform_fraction(wo.z, roughness);
-        // sample_uniform_hemisphere の z は 1 − u.x．論文の z = u.x / pu に合わせる．
-        const float x = u.x < pu ? 1.0f - u.x / pu : (u.x - pu) / (1.0f - pu);
-        return sample(wo, {u.x, {(cuda_render_math::min)(x, 0x1.fffffep-1f), u.y}}, mode);
+        return weighted(wo, Proposal{wo, roughness}.sample_2d(u), mode);
     }
 
     [[nodiscard]] CUDA_RENDER_MATH_HD BsdfSample sample(
@@ -123,16 +215,7 @@ struct Eon
             wi.z = cuda_render_math::copysign(wi.z, wo.z);
             return {wi, reflectance, p};
         }
-
-        // Listing 4 のローブ選択に独立な u.component を割り当てる．
-        const Proposal proposal{wo, roughness};
-        auto wi = u.component < proposal.uniform_probability
-            ? sampling::sample_uniform_hemisphere(u.direction)
-            : proposal.sample_cltc(u.direction);
-        if (wi.z <= 0.0f) return {};
-        const float p = proposal.pdf(wi);
-        wi.z = cuda_render_math::copysign(wi.z, wo.z);
-        return {wi, eval(wo, wi, mode) * (cuda_render_math::abs(wi.z) / p), p};
+        return weighted(wo, Proposal{wo, roughness}.sample(u), mode);
     }
 
 private:
@@ -160,45 +243,12 @@ private:
         return cwise_div(cwise_mul(reflectance, reflectance) * (1.0f - loss), 1.0f - reflectance * loss);
     }
 
-    // 論文 Listing 4 の重点的サンプリング分布．
-    struct Proposal : Cltc
+    [[nodiscard]] CUDA_RENDER_MATH_HD BsdfSample weighted(
+        vec3f wo, Proposal::DirectionSample s, TransportMode mode) const noexcept
     {
-        vec2f axis; // wo を xy 平面に射影して正規化した軸
-        float uniform_probability;
-
-        CUDA_RENDER_MATH_HD Proposal(vec3f wo, float r) noexcept
-            : Cltc(wo.z, r), uniform_probability(uniform_fraction(wo.z, r))
-        {
-            const float l2 = wo.x * wo.x + wo.y * wo.y;
-            axis = l2 > 0.0f ? vec2f{wo.x, wo.y} * cuda_render_math::rsqrt(l2) : vec2f{1.0f, 0.0f};
-        }
-
-        [[nodiscard]] CUDA_RENDER_MATH_HD vec3f sample_cltc(vec2f u) const noexcept
-        {
-            // 円板の各水平断面を切り詰める．d の符号で切り詰める側が決まる．
-            const auto disk = sampling::sample_uniform_disk_polar(u);
-            const float edge = cuda_render_math::sqrt(1.0f - disk.y * disk.y);
-            const float x = cuda_render_math::copysign(edge * (1.0f - area_fraction), d)
-                - area_fraction * disk.x;
-            const float z = cuda_render_math::sqrt((cuda_render_math::max)(0.0f,
-                1.0f - disk.y * disk.y - x * x));
-            const float tx = a * x + b * z;
-            const float ty = c * disk.y;
-            return normalize(vec3f{axis.x * tx - axis.y * ty, axis.y * tx + axis.x * ty, d * x + z});
-        }
-
-        [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wi) const noexcept
-        {
-            const float x = axis.x * wi.x + axis.y * wi.y;
-            const float y = axis.x * wi.y - axis.y * wi.x;
-            // h = adj(M) wi．M の逆行列の分母を立体角変換のヤコビアンと約分する．
-            const float minor_xz = a - b * d;
-            const vec3f h{c * (x - b * wi.z), minor_xz * y, c * (a * wi.z - d * x)};
-            const float scale = c * minor_xz / dot(h, h);
-            const float cltc = sampling::cosine_hemisphere_pdf(h.z) * scale * scale / area_fraction;
-            return uniform_probability * sampling::uniform_hemisphere_pdf(wi.z)
-                + (1.0f - uniform_probability) * cltc;
-        }
-    };
+        if (!(s.probability > 0.0f)) return {};
+        const float weight = cuda_render_math::abs(s.wi.z) / s.probability;
+        return {s.wi, eval(wo, s.wi, mode) * weight, s.probability};
+    }
 };
 } // namespace renderer::bsdf

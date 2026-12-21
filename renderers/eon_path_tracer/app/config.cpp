@@ -25,6 +25,7 @@ constexpr auto renderer_fields = [](auto& f, Config& c)
     f.required("width", c.extent.width);
     f.required("height", c.extent.height);
     f.field("spp", c.spp);
+    f.field("write_variance", c.write_variance);
     f.optional_field("target_gpu_ms", c.target_gpu_ms);
     f.field("max_bounces", c.max_bounces);
     f.field("seed", c.seed);
@@ -38,6 +39,12 @@ constexpr auto light_fields = [](auto& f, emitter::RectangleSettings& light)
     f.required("half_u", light.half_u, config_io::JsonVector3Codec{});
     f.required("half_v", light.half_v, config_io::JsonVector3Codec{});
     f.required("radiance", light.color, config_io::JsonVector3Codec{});
+};
+
+constexpr auto environment_fields = [](auto& f, Environment& env)
+{
+    f.required("zenith", env.zenith, config_io::JsonVector3Codec{});
+    f.required("nadir", env.nadir, config_io::JsonVector3Codec{});
 };
 
 constexpr auto region_fields = [](auto& f, Region& r)
@@ -57,13 +64,26 @@ void from_json(const nlohmann::json& document, Config& config)
         f.field("device", c.device);
         f.required("renderer", c, config_io::JsonObjectCodec{renderer_fields});
         f.required("scene", c.scene);
-        f.required("light", c.light, config_io::JsonObjectCodec{light_fields});
+        f.optional_field("light", c.light, config_io::JsonObjectCodec{light_fields});
+        f.optional_field("environment", c.environment, config_io::JsonObjectCodec{environment_fields});
         f.required("camera", c.camera, app_support::CameraSettingsCodec{});
         f.optional_field("roi", c.roi, config_io::JsonObjectCodec{region_fields});
         f.required("output", c.output, app_support::OutputSettingsCodec{});
     });
+    if (config.light.has_value() == config.environment.has_value())
+        throw std::invalid_argument("Specify exactly one of light and environment");
+    if (config.environment)
+    {
+        if (config.integrator != Integrator::pt)
+            throw std::invalid_argument("Environment lighting requires integrator = pt");
+        for (const auto color : {config.environment->zenith, config.environment->nadir})
+            if (!is_all_finite(color) || color.x < 0 || color.y < 0 || color.z < 0)
+                throw std::invalid_argument("Environment radiance must be finite and nonnegative");
+    }
     if (!config.spp || !config.max_bounces)
         throw std::invalid_argument("spp and max_bounces must be positive");
+    if (config.write_variance && config.spp < 2 && !config.target_gpu_ms)
+        throw std::invalid_argument("write_variance requires at least 2 spp");
     if (config.target_gpu_ms == 0)
         throw std::invalid_argument("target_gpu_ms must be positive");
     if (config.output.format != image_export::ImageFileFormat::exr)

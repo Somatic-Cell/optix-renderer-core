@@ -31,6 +31,7 @@ struct Config
     app_support::DeviceSettings device;
     ImageExtent extent{};
     unsigned spp = 50;
+    bool write_variance = false;
     std::optional<unsigned> target_gpu_ms;
     unsigned max_bounces = 50;
     std::uint64_t seed = 1;
@@ -39,7 +40,8 @@ struct Config
     std::optional<Region> roi;
     camera::Settings camera;
     scene_io::SceneSettings scene;
-    emitter::RectangleSettings light;
+    std::optional<emitter::RectangleSettings> light;
+    std::optional<Environment> environment;
     image_export::ExportSettings output;
 };
 

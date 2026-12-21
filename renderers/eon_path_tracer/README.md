@@ -1,11 +1,11 @@
 # EON の方向サンプリング比較
 
-Antinoos の同じシーンで EON の BRDF を固定し，Cosine，公開 CLTC + Uniform，ATC-5 T0 Safe を比較する．
-各手法で純粋な PT と NEE + MIS を別々に実行する．既存の設定でサンプラを省略した場合は従来の 2 手法のまま．
+各シーンで EON の BRDF を固定し，Cosine，公開 CLTC + Uniform，ATC-5 T0 Safe を比較する．
+矩形光源では各手法で純粋な PT と NEE + MIS を別々に実行する．既存の設定でサンプラを省略した場合は従来の 2 手法のまま．
 
 ## ビルドと実行
 
-リポジトリ直下の PowerShell で実行する．モデルは既存の `assets/antinoos/Antinoos_smooth.ply` を使用する．
+リポジトリ直下の PowerShell で実行する．Antinoos には既存の `assets/antinoos/Antinoos_smooth.ply` を使用する．
 ビューワや外部 LUT は不要．
 
 ```powershell
@@ -33,9 +33,40 @@ $exe = '.\build\bin\Release\eon_path_tracer_cli\eon_path_tracer_cli.exe'
 - 各経路は画素中心を通る．PCG32 の BSDF 用乱数列を手法間と PT / NEE 間で対応させる．光源用は seed の入力とストリームを分離した．以前の版（c7d28b6）では両者の乱数対の第 1 成分が一致していたため，比較には全手法をこの版で再計測する．
 - 頂点法線があれば使用し，レイの原点オフセットと反射半球の判定には幾何法線を使う．幾何面の下へ向いた標本は寄与 0 で終了する．ロシアンルーレット，QMC，再抽選，輝度クランプ，デノイズは使わない．
 
+## 再計測と Suzanne
+
+ビルド後にリポジトリ直下から実行する．Python 3.8 以降の標準ライブラリだけを使う．
+
+```powershell
+$pt = '.\renderers\eon_path_tracer'
+foreach ($scene in 'antinoos_compare', 'suzanne_uniform', 'suzanne_studio') {
+    python "$pt\benchmark.py" --config "$pt\configs\$scene.json"
+    if ($LASTEXITCODE -ne 0) { break }
+}
+```
+
+- 既定は seed 1，2，3．増やす場合は例えば `--seeds 1 2 3 4 5 6` を付ける．`sampler` は `all` に固定し，積分器，解像度，spp，最大反射回数は設定に従う．`all` では seed ごとに 3 手法の測定順を巡回させる．seed 1 は従来順．旧版の実行ファイルを残してあれば，ビルド前にも Antinoos で同じスクリプトを使える．旧版の測定順は固定．
+- 毎回 `output/eon_pt/benchmark/設定名_日時/` を新設する．各 seed の設定，EXR，統計 CSV のほか，集約前の `raw.csv` と集計した `summary.csv` を残す．`variance_ratio` は分散，`time_ratio` は GPU 時間，`cost_ratio` は分散 × GPU 時間 / spp の比．各値を seed 間で平均し，同じ積分器・画像・領域の CLTC + Uniform の平均で割る．分母が 0 なら空欄．ROI の時間は全画面の計測値．等 spp での時間効率の指標なので，必要に応じて `target_gpu_ms` を用いた計測でも確認する．
+- Antinoos は従来の矩形光源，PT と NEE + MIS．巻き髪の `indirect/roi` と `beauty/full` を比較する．
+- Suzanne は白色 EON，粗さ 1，960 × 768，50 spp，最大 50 回反射．2 条件でモデル・カメラ・材質・ROI は同一．両方とも環境光を BSDF サンプリングで積分する純粋な PT で，自己遮蔽と多重反射を含む．この条件は提案分布を比較するための追加実験．
+- `suzanne_uniform.json` は単位白色の一様環境．光の当たる方向の偏りが小さいときの `beauty/roi`（額から眉付近）を評価する．白色 EON のため平均画像の陰影は弱い．滑らかな法線と幾何面の不一致による棄却や反射回数の上限があり，すべての画素が厳密に 1 に収束する設定ではない．
+- `suzanne_studio.json` は上方が青白く下方が暖色の環境．全天の平均放射輝度を各色 1 に保って方向依存性を加えた．`beauty/full` と ROI の両方で傾向が残るか調べる．
+- 環境光を使う場合は `light` を除いて `environment` を指定し，`renderer.integrator` を `"pt"` にする．ワールド方向の y 成分に従って `nadir`（−Y）から `zenith`（+Y）まで線形補間する．カメラから背景を直視した画素は黒で，反射後に環境へ到達した寄与を記録する．
+- 両方の Suzanne 設定で `renderer.write_variance` を有効にした．`*_beauty_variance.exr` は画素ごとの経路寄与の標本分散を RGB で平均し，3 チャネルに同じ値を保存する．2 spp 以上で使える．分散を露出固定で比べる．表示の目安は beauty で −1 EV，分散画像で +3 EV．GT との誤差画像とは区別する．GPU 時間の計測後にホストで既存の統計から書き出す．
+
+モデルは [KhronosGroup glTF-Sample-Assets の Suzanne](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Suzanne)（© 2017 UX3D，Norbert Nopper，[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)）．位置・頂点法線・三角形を抽出し，位置と法線が一致する頂点をまとめて `models/Suzanne.ply` に変換した．
+
+### 一様入射での単一反射の分散
+
+次の任意コマンドはシーンを読み込まず，白色 EON（ρ = r = 1）に対する 1 回の経路重み f cos / q の分散を出射角別に表示する．各サンプラの 2 次元入力を 1024 × 1024 に分け，中点で 1 次・2 次モーメントを数値積分する．これは光の方向による変動と可視性の影響を取り除いた診断値．実際の画像の分散比は上記の実験で確認する．通常の CTest 実行には含めない．
+
+```powershell
+.\build\bin\Release\renderer_eon_path_sampling_test.exe --variance
+```
+
 ## 画像と統計
 
-初期設定では 6 条件それぞれの `*_beauty.exr` と `*_indirect.exr`，共通の CSV 1 個を出力する．
+Antinoos の比較設定では 6 条件それぞれの `*_beauty.exr` と `*_indirect.exr`，共通の CSV 1 個を出力する．
 EXR は線形 RGB，32 bit float．各画像に同じ露出を使う．最大値による画像別の正規化は避ける．
 beauty は全寄与，indirect は 2 回以上反射した成分．寄与 0 の経路を含め，全標本数で割る．
 
@@ -68,6 +99,7 @@ Import-Csv -LiteralPath $csv |
 各サンプラ専用の raygen が同じ経路追跡コードを使用する．OptiX のパイプラインと SBT はサンプラごとに準備し，シーンと加速構造を共有する．SBT に係数は載せない．
 
 - CLTC + Uniform は [Portsmouth et al., EON, JCGT 2025](https://jcgt.org/published/0014/01/06/paper.pdf) §4，Listings 3–4 と[著者の GLSL](https://github.com/jamportz/EON-diffuse/blob/main/main.glsl) に基づく．第 1 乱数でローブ選択と再写像を行い，混合 PDF を用いる．Fig. 14 の r = 1，50 spp，50 bounces を採用した．モデル，照明，NEE の有無などは本実験の条件．
+- CLTC + Uniform は各交点で係数と混合確率を 1 回求める．変換前の単位ベクトルを u，t = Mu とすると順変換の立体角ヤコビアンは det(M) / |t|³ なので，CLTC で生成した標本では u.z と |t| を密度計算にも使う．一様ローブの標本と NEE の光源方向では従来通り逆変換を使う．いずれもクリップによる正規化と両ローブを含む混合 PDF．FP32 の丸め順は変わる．
 - ATC-5 T0 Safe は提供された `shared/eon_atc5.h` の 43 定数の近似式を直接使う．学習元は [実験 e389de](https://github.com/Somatic-Cell/atsd-experiments/tree/0ba59a8812a7b69e469b663475befe8a8f14d042/results/eon-lut-20261221T105132Z-e389de/stage65)．各頂点で局所 wo と EON の粗さをそのまま `prepare` に渡し，NEE と経路継続で共有する．方位はヘッダ内で処理し，係数の照会だけを 89.999° までに制限する．一様分布の混合，PDF 下限，重みのクリップは使わない．
 - 全手法で実際の RGB 反射率，方向，粗さを用いて同じ EON を評価する．経路重みは f_EON |cos θ| / q．ATC-5 の経路継続では `sample` の返す立体角 PDF を再利用する．NEE の光源方向では `pdf` を独立に評価する．
 - NEE は 1 頂点につき矩形上の面積一様標本 1 個．立体角密度 pL = 距離² / (面積 × 光源側余弦)．光源側に pL² / (pL² + q²)，BSDF ヒット側に直前の q を使い q² / (pL² + q²) を掛ける．

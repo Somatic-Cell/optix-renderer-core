@@ -38,5 +38,6 @@ struct LaunchParams
     unsigned max_bounces;
     unsigned first, count;
     Integrator integrator;
+    Environment environment;
 };
 } // namespace renderer::eon_path_tracer

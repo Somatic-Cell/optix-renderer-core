@@ -40,6 +40,25 @@ void check_eval()
     if (!(value > 0.0f && std::isfinite(value))) throw std::runtime_error("EON grazing angle");
 }
 
+void check_mixture()
+{
+    // 第 1 乱数が選択境界にある場合も，順変換で求めた密度を独立な逆変換と照合する．
+    for (const float mu : {0.995f, 0.4f, -0.4f, 0.001f})
+    {
+        const float s = std::sqrt(1.0f - mu * mu);
+        const vec3f wo{0.6f * s, -0.8f * s, mu};
+        const Eon::Proposal q{wo, 1.0f};
+        const float pu = Eon::uniform_fraction(mu, 1.0f);
+        for (const float x : {0.5f * pu, pu, 0.5f * (pu + 1.0f)})
+        {
+            const auto a = q.sample_2d({x, 0.37f});
+            if (!(a.wi.z * mu > 0.0f && a.probability > 0.0f
+                && std::abs(a.probability - q.pdf(a.wi)) < 1.0e-6f))
+                throw std::runtime_error("EON 2D mixture PDF");
+        }
+    }
+}
+
 void check_integrals(vec3f wo, float roughness)
 {
     const Eon white{{1.0f, 1.0f, 1.0f}, roughness};
@@ -85,6 +104,7 @@ int main()
 try
 {
     check_eval();
+    check_mixture();
     check_integrals({0.0f, 0.0f, 1.0f}, 0.0f);
     check_integrals({0.0f, 0.0f, 1.0f}, 1.0f);
     check_integrals({0.0f, -0.8f, -0.6f}, 0.5f);
