@@ -1,6 +1,7 @@
 #include "../src/scene_preparation.hpp"
 #include "../device/polygon.hpp"
-#include "../device/ltc.hpp"
+#include "../device/kt2025.hpp"
+#include "../device/cltc.hpp"
 #include <renderer/polygonal_lighting/prepare_lights.hpp>
 #include <renderer/polygonal_lighting/config.hpp>
 #include <renderer/scene_io/build_scene.hpp>
@@ -57,6 +58,71 @@ void check_ltc(const std::filesystem::path& directory)
         throw std::runtime_error("LTC の半球クリップ後の積分が一致しません");
 }
 
+void check_cltc(const std::filesystem::path& directory)
+{
+    // 外部モデルは不要．両設定の光源と手法を検証する．
+    for (const auto* file : {"antinoos_portrait_cltc.json", "antinoos_sculptural_cltc.json"})
+    {
+        const auto config = pl::load_render_config(directory / file);
+        const auto copy = nlohmann::json(config).get<pl::RenderConfig>();
+        if (copy.renderer.method != config.renderer.method
+            || copy.renderer.eon_comparison_samples != config.renderer.eon_comparison_samples)
+            throw std::runtime_error("EON 比較設定を復元できません");
+    }
+
+    // 単位放射輝度の矩形．数値は論文 Listing 3, 4 の PDF を面積測度で
+    // Gauss-Legendre 積分した値．左の矩形だけが CLTC の支持域をまたぐ．
+    pl::LightSettings panel[] = {{.id = "panel", .center = {-3, 0, 1},
+        .half_u = {2, 0, 0}, .half_v = {0, -0.5f, 0}, .radiance = {1, 1, 1}}};
+    const renderer::bsdf::Eon white{{1, 1, 1}, 1};
+    const cuda_render_math::vec3f n{0, 0, 1}, wo{std::sqrt(0.96f), 0, 0.2f};
+    const auto check = [&](float x, float pure, float mixture)
+    {
+        panel[0].center.x = x;
+        const auto lights = pl::prepare_lights(panel);
+        const auto a = pl::detail::integrate_cltc<false>(lights, {}, n, n, wo, white);
+        const auto b = pl::detail::integrate_cltc<true>(lights, {}, n, n, wo, white);
+        if (!(std::abs(a.x - pure) < 2e-6f && std::abs(b.x - mixture) < 2e-6f))
+            throw std::runtime_error("CLTC の面光源積分が PDF の数値積分と一致しません");
+    };
+    check(-3, 0.01253068f, 0.01571405f);
+    check( 3, 0.08970867f, 0.08457872f);
+}
+
+void check_kt(const std::filesystem::path& directory)
+{
+    using namespace pl::detail;
+    const auto horizon = pl::load_render_config(directory / "kt_horizon.json");
+    if (!horizon.medium || !horizon.medium->volume_only || horizon.lights.size() != 1)
+        throw std::runtime_error("KT の境界確認用の設定が不正です");
+    const auto config = pl::load_render_config(directory / "sponza_kt2025.json");
+    const auto copy = nlohmann::json(config).get<pl::RenderConfig>();
+    if (!copy.medium || copy.medium->g != config.medium->g || copy.medium->quadrature != config.medium->quadrature)
+        throw std::runtime_error("媒質を復元できません");
+    auto m = *copy.medium;
+    m.quadrature_intervals = 0;
+    expect_invalid([&] { pl::validate_medium(m, pl::Method::kt2025, true); }, "区間数 0 が受理されました");
+
+    // 単位変換で，正八面体の一面は Ω = π/2，余弦・逆余弦とも積分値は 1/4．
+    const KtLobe identity{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, 1.0f};
+    constexpr cuda_render_math::vec3f x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
+    if (!(std::abs(kt_lobe<true>(identity, x, y, z) - 0.25f) < 1e-6f
+        && std::abs(kt_lobe<false>(identity, x, y, z) - 0.25f) < 1e-6f))
+        throw std::runtime_error("位相関数の基底の積分が一致しません");
+    if (!kt_lut_available()) return;
+
+    // |g|=0.5 は 63,64 番の中間．負の g の上半球が，正の g で下半球に移る．
+    const auto positive = prepare_kt_fit(0.5f);
+    const auto negative = prepare_kt_fit(-0.5f);
+    const auto a = x + z, b = y + z, c = z - x - y;
+    const auto forward = kt_phase_integral(positive, 0.5f, -a, -b, -c);
+    const auto backward = kt_phase_integral(positive, 0.5f, a, b, c);
+    const auto reflected = kt_phase_integral(negative, -0.5f, -a + 2.0f*z, -b + 2.0f*z, -c + 2.0f*z);
+    if (!(std::abs(positive.lower.amplitude - 0.830363065f) < 1e-6f && forward > backward
+        && std::abs(forward - reflected) < 1e-5f))
+        throw std::runtime_error("HG の表引きまたは上下半球の対応が一致しません");
+}
+
 void check_polygons(const std::filesystem::path& directory)
 {
     const auto config = pl::load_render_config(directory / "eon_shapes.json");
@@ -103,6 +169,8 @@ try
     const auto directory = std::filesystem::path(argv[1]).parent_path();
     check_polygons(directory);
     check_ltc(directory);
+    check_kt(directory);
+    check_cltc(directory);
     const auto config = pl::load_render_config(argv[1]);
     nlohmann::json document(config);
     auto scene = renderer::scene_io::build_scene(document.get<pl::RenderConfig>().scene);

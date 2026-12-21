@@ -51,14 +51,44 @@ bool same_camera(const camera::Camera& a, const camera::Camera& b)
         && equal(a.up, b.up) && equal(a.right, b.right);
 }
 
-// 対応外の面だけ MC で代用すると，LTC の計測に標本化が混入する．
-std::optional<std::string> unsupported_ltc(const scene::Scene& source, const SessionOptions& options)
+// シーンで比較できる近似を選ぶ．EON と GGX を同時に使用する比較は行わない．
+Method choose_analytic(const scene::Scene& source, const SessionOptions& options)
 {
-    if (options.lights.empty()) return "requires explicit polygon lights";
+    if (options.medium) return Method::kt2025;
     for (const auto& instance : source.geometry.instances)
     {
         const auto& m = source.materials[instance.material_index];
-        if (m.eon_roughness && *m.eon_roughness > 0.0f) return "no EON fit for '" + m.name + "'";
+        if (m.eon_roughness && (*m.eon_roughness > 0.0f || is_cltc(options.method)))
+            return Method::cltc;
+    }
+    return Method::ltc;
+}
+
+bool compatible(Method selected, Method analytic)
+{
+    return selected == Method::reference || selected == analytic
+        || (analytic == Method::cltc && selected == Method::cltc_uniform);
+}
+
+// 対応外の面だけ MC で代用すると，LTC の計測に標本化が混入する．
+std::optional<std::string> unsupported_analytic(
+    const scene::Scene& source, const SessionOptions& options, Method analytic)
+{
+    if (options.lights.empty()) return "requires explicit polygon lights";
+    if (options.medium)
+    {
+        if (!detail::kt_lut_available()) return "reconfigure with -DRENDERER_ENABLE_KT2025=ON";
+        if (options.medium->volume_only) return {};
+    }
+    for (const auto& instance : source.geometry.instances)
+    {
+        const auto& m = source.materials[instance.material_index];
+        if (analytic == Method::cltc)
+        {
+            if (m.metallic_roughness) return "CLTC requires EON or Lambert on every surface";
+            continue;
+        }
+        if (m.eon_roughness && *m.eon_roughness > 0.0f) return "EON surface in a medium";
         if (!m.metallic_roughness) continue;
         if (m.metallic_roughness->anisotropic()) return "anisotropic GGX in '" + m.name + "'";
         if (options.ggx_diffuse != GgxDiffuse::lambert)
@@ -93,8 +123,10 @@ struct RenderSession::Impl
     gpu::RenderSessionResources resources_;
     camera::Camera camera_;
     optix_backend::DeviceContext optix_;
-    std::optional<std::string> ltc_error_;
-    LightingPipeline reference_, ltc_;
+    Method analytic_method_;
+    std::optional<std::string> analytic_error_;
+    LightingPipeline reference_, analytic_, mixture_;
+    detail::KtFit kt_{};
     std::optional<detail::LtcTables> tables_;
     detail::LaunchTimer timer_;
     cuda::DeviceBuffer history_;
@@ -110,21 +142,31 @@ struct RenderSession::Impl
           resources_(device, options.extent, options.frame_slots, sizeof(LaunchParams), false),
           camera_(camera::prepare_camera(options.camera, options.extent)),
           optix_(resources_.context(), options.optix_validation),
-          ltc_error_(unsupported_ltc(source, options)),
+          analytic_method_(choose_analytic(source, options)),
+          analytic_error_(unsupported_analytic(source, options, analytic_method_)),
           timer_(resources_.context(), options.timing ? options.frame_slots : 0)
     {
-        if (options.method == Method::ltc && ltc_error_)
-            throw std::invalid_argument("LTC unavailable: " + *ltc_error_);
+        if (!compatible(options.method, analytic_method_))
+            throw std::invalid_argument("Incompatible lighting method for this scene");
+        if (options.method != Method::reference && analytic_error_)
+            throw std::invalid_argument("Analytic lighting unavailable: " + *analytic_error_);
         resources_.initialize([&]
         {
             if (report) report("Creating the polygonal lighting pipeline...");
             const auto& stream = resources_.stream();
             const auto code = cuda::read_binary_file(module);
-            reference_.create(optix_, code, "__raygen__reference", stream);
-            if (!ltc_error_)
+            reference_.create(optix_, code,
+                options.medium ? "__raygen__medium_reference" : "__raygen__reference", stream);
+            if (!analytic_error_ && analytic_method_ == Method::cltc)
             {
-                tables_.emplace(resources_.context());
-                ltc_.create(optix_, code, "__raygen__ltc", stream);
+                analytic_.create(optix_, code, "__raygen__cltc", stream);
+                mixture_.create(optix_, code, "__raygen__cltc_uniform", stream);
+            }
+            else if (!analytic_error_)
+            {
+                if (options.medium) kt_ = detail::prepare_kt_fit(options.medium->g);
+                if (!options.medium || !options.medium->volume_only) tables_.emplace(resources_.context());
+                analytic_.create(optix_, code, options.medium ? "__raygen__kt2025" : "__raygen__ltc", stream);
             }
             // フレームプールと同じ寸法．出力は表示・保存中にも保持されるので履歴を兼用しない．
             if (options.progressive)
@@ -149,7 +191,8 @@ struct RenderSession::Impl
         {
             scene_->release_build_inputs();
             reference_.sbt.release_upload();
-            if (ltc_.pipeline) ltc_.sbt.release_upload();
+            if (analytic_.pipeline) analytic_.sbt.release_upload();
+            if (mixture_.pipeline) mixture_.sbt.release_upload();
             surfaces_.release_upload();
             if (!polygons_.count) lights_.release_upload();
         });
@@ -176,10 +219,11 @@ struct RenderSession::Impl
     bool try_advance()
     {
         static_cast<void>(collect());
-        const bool analytic = options_.method == Method::ltc;
+        const bool analytic = options_.method != Method::reference;
         const bool accumulate = !analytic && options_.progressive;
         if (accumulate) resources_.invalidate_parameters();
-        const auto& target = analytic ? ltc_ : reference_;
+        const auto& target = !analytic ? reference_ :
+            options_.method == Method::cltc_uniform ? mixture_ : analytic_;
         const bool submitted = resources_.try_submit(
             [&](gpu::DeviceRGB32fImageView image, std::span<std::byte> storage)
             {
@@ -188,9 +232,10 @@ struct RenderSession::Impl
                 const LaunchParams parameters{reinterpret_cast<RGB32f*>(image.memory.data),
                     image.width, image.height, scene_->handle(), camera_,
                     surfaces_.view(), lights_.view(), sampling, polygons_, options_.ggx_diffuse,
-                    analytic ? tables_->matrix() : 0, analytic ? tables_->amplitude() : 0,
+                    analytic && tables_ ? tables_->matrix() : 0, analytic && tables_ ? tables_->amplitude() : 0,
                     accumulate ? reinterpret_cast<RGB32f*>(history_.device_ptr()) : nullptr,
-                    accumulate ? 1.0f / static_cast<float>(passes_ + 1) : 1.0f};
+                    accumulate ? 1.0f / static_cast<float>(passes_ + 1) : 1.0f,
+                    options_.medium.value_or(MediumSettings{}), kt_};
                 std::memcpy(storage.data(), &parameters, sizeof(parameters));
             },
             [&](cuda::ConstDeviceMemoryView parameters)
@@ -223,6 +268,7 @@ RenderSession::RenderSession(
 )
 {
     validate_sampling(options.sampling);
+    validate_medium(options.medium, options.method, !options.lights.empty());
     const auto lights = detail::prepare_scene(source, !options.lights.empty());
     impl_ = std::make_unique<Impl>(device, module, source, lights, options, report);
 }
@@ -247,14 +293,20 @@ void RenderSession::set_method(Method method)
 {
     impl_->resources_.require_usable();
     if (method == impl_->options_.method) return;
-    if (method == Method::ltc && impl_->ltc_error_)
-        throw std::invalid_argument("LTC unavailable: " + *impl_->ltc_error_);
+    if (!compatible(method, analytic_method()))
+        throw std::invalid_argument("Incompatible lighting method for this scene");
+    if (method != Method::reference && impl_->analytic_error_)
+        throw std::invalid_argument("Analytic lighting unavailable: " + *impl_->analytic_error_);
     impl_->options_.method = method;
     impl_->reset();
 }
 
 Method RenderSession::method() const noexcept { return impl_->options_.method; }
-std::optional<std::string> RenderSession::ltc_unavailable_reason() const { return impl_->ltc_error_; }
+Method RenderSession::analytic_method() const noexcept
+{
+    return impl_->analytic_method_;
+}
+std::optional<std::string> RenderSession::analytic_unavailable_reason() const { return impl_->analytic_error_; }
 std::uint64_t RenderSession::accumulated_samples_per_light() const noexcept
 {
     return impl_->passes_ * impl_->options_.sampling.samples_per_light;

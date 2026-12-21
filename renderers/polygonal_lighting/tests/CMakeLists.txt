@@ -1,6 +1,6 @@
 renderer_add_test(polygonal_lighting_scene
     SOURCES scene_test.cpp
-    LINK renderer::polygonal_lighting_config renderer::emitter_sampling renderer::tangent_space renderer::sampling
+    LINK renderer::polygonal_lighting_config renderer::emitter_sampling renderer::tangent_space renderer::sampling renderer::bsdf
     ARGS "${CMAKE_CURRENT_SOURCE_DIR}/../configs/eon.json"
     LABELS cpu scene polygonal_lighting)
 

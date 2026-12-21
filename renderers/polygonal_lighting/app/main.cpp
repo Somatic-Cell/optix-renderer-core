@@ -1,3 +1,4 @@
+#include "eon_comparison.hpp"
 #include <renderer/app_support/cli.hpp>
 #include <renderer/app_support/gpu_device.hpp>
 #include <renderer/app_support/render_cli_image.hpp>
@@ -47,19 +48,42 @@ void benchmark(renderer::polygonal_lighting::RenderSession& session,
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.open(path);
     out.precision(9);
-    const bool ltc = session.method() == pl::Method::ltc;
+    const bool reference = session.method() == pl::Method::reference;
+    const bool kt = session.method() == pl::Method::kt2025;
+    const auto method = reference ? "reference" : kt ? "kt2025"
+        : session.method() == pl::Method::cltc ? "cltc"
+        : session.method() == pl::Method::cltc_uniform ? "cltc_uniform" : "ltc";
     const auto size = session.extent();
-    out << "method,width,height,samples_per_light,seed,warmup,pass,gpu_ms\n";
+    out << "method,width,height,samples_per_light,seed,warmup,pass,gpu_ms";
+    if (config.medium)
+        out << ",quadrature_intervals,quadrature,g,volume_only,miss_distance"
+               ",sigma_t_r,sigma_t_g,sigma_t_b,albedo_r,albedo_g,albedo_b";
+    out << '\n';
     for (std::size_t i = 0; i < times.size(); ++i)
-        out << (ltc ? "ltc" : "reference") << ',' << size.width << ',' << size.height << ','
-            << (ltc ? 0 : config.renderer.sampling.samples_per_light) << ',' << config.renderer.sampling.seed
-            << ',' << warmup << ',' << i + 1 << ',' << times[i] << '\n';
+    {
+        out << method << ',' << size.width << ',' << size.height << ','
+            << (reference ? config.renderer.sampling.samples_per_light : 0) << ',' << config.renderer.sampling.seed
+            << ',' << warmup << ',' << i + 1 << ',' << times[i];
+        if (config.medium)
+        {
+            const auto& m = *config.medium;
+            if (kt)
+                out << ',' << m.quadrature_intervals << ','
+                    << (m.quadrature == pl::Quadrature::trapezoid ? "trapezoid" : "left");
+            else
+                out << ",,";
+            out << ',' << m.g << ',' << m.volume_only << ',' << m.miss_distance
+                << ',' << m.sigma_t.x << ',' << m.sigma_t.y << ',' << m.sigma_t.z
+                << ',' << m.albedo.x << ',' << m.albedo.y << ',' << m.albedo.z;
+        }
+        out << '\n';
+    }
     out.close();
 
     std::sort(times.begin(), times.end());
     const auto n = times.size();
     const auto median = (times[(n - 1) / 2] + times[n / 2]) * 0.5f;
-    std::cout << "OptiX GPU (" << (ltc ? "LTC" : "MC") << ", " << n << " passes after " << warmup
+    std::cout << "OptiX GPU (" << method << ", " << n << " passes after " << warmup
         << " warmup) median " << median << " ms, mean "
         << std::accumulate(times.begin(), times.end(), 0.0) / static_cast<double>(n)
         << " ms, p95 " << times[n - 1 - n / 20] << " ms\nSaved: " << path << '\n';
@@ -88,10 +112,23 @@ int render_image(const std::filesystem::path& config_path, const std::filesystem
     if (options.timing && config.device.optix_validation)
         throw std::invalid_argument("Disable device.optix_validation for GPU benchmarks");
     options.lights = config.lights;
+    options.medium = config.medium;
     options.frame_slots = 1;
     options.optix_validation = config.device.optix_validation;
 
+    const auto comparison = config.renderer.eon_comparison_samples;
+    if (comparison)
+    {
+        options.progressive = true;
+        options.sampling.samples_per_light = pl::eon_batch_size(comparison);
+    }
     pl::RenderSession session(device, scene_module, renderer::scene_io::build_scene(config.scene), options);
+    if (comparison)
+    {
+        pl::compare_eon(session, config.output.path, comparison,
+            options.sampling.samples_per_light, options.sampling.seed);
+        return EXIT_SUCCESS;
+    }
     benchmark(session, config);
     renderer::app_support::render_cli_image(session, output_module, config.output, std::cout);
     return EXIT_SUCCESS;

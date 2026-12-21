@@ -7,6 +7,8 @@ renderer_configure_host(renderer_polygonal_lighting_types)
 target_link_libraries(renderer_polygonal_lighting_types PUBLIC renderer::emitter)
 target_include_directories(renderer_polygonal_lighting_types PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/types/include")
 
+include(cmake/KT2025.cmake)
+
 add_library(renderer_polygonal_lighting STATIC src/render_session.cpp src/ltc_tables.cpp)
 add_library(renderer::polygonal_lighting ALIAS renderer_polygonal_lighting)
 renderer_configure_host(renderer_polygonal_lighting)

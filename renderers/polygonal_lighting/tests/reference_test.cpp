@@ -1,5 +1,6 @@
 #include <renderer/bsdf/eon.hpp>
 #include <renderer/polygonal_lighting/render_session.hpp>
+#include <renderer/polygonal_lighting/kt_lut.hpp>
 #include <cuda_driver_wrapper/device.hpp>
 #include <cuda_driver_wrapper/device_memory.hpp>
 #include <cuda_driver_wrapper/event.hpp>
@@ -83,6 +84,25 @@ void check_both(renderer::RGB32f pixel, double expected)
     }
 }
 
+void check_medium(renderer::scene::Scene source, pl::SessionOptions options)
+{
+    if (!pl::detail::kt_lut_available()) return;
+    // z=0 の受光面で一次レイが止まり，その手前の長さ 0.25 だけを積分する．
+    options.lights.resize(1);
+    options.medium = pl::MediumSettings{.sigma_t = {0.3f, 0.3f, 0.3f}, .albedo = {1, 1, 1},
+        .g = -0.5f, .miss_distance = 10, .volume_only = true};
+    options.method = pl::Method::kt2025;
+    pl::RenderSession session(cuda::get_device(0), pl::module_path(u8"" RENDERER_MODULE_DIRECTORY),
+        std::move(source), options);
+    const auto analytic = render(session);
+    session.set_method(pl::Method::reference);
+    const auto mc = render(session);
+    // HG 位相関数のフィット誤差と光源側透過率の近似誤差は一致を要求しない．
+    if (!(analytic.r > 0 && analytic.r < 0.075f && mc.r > 0 && mc.r < 0.075f
+        && analytic.g == 0 && analytic.b == 0 && mc.g == 0 && mc.b == 0))
+        throw std::runtime_error("単一散乱の積分範囲または光源色が不正です");
+}
+
 void check_switch(renderer::scene::Scene source, pl::SessionOptions options)
 {
     source.materials[0].eon_roughness.reset();
@@ -151,9 +171,20 @@ try
          .vertices = {{-2, -2, 2}, {-2, 2, 2}, {2, 2, 2}, {2, -2, 2}}, .radiance = {0, 0, 1}}
     };
     check_switch(receiver, options);
+    check_medium(receiver, options);
     pl::RenderSession polygons(cuda::get_device(0), pl::module_path(u8"" RENDERER_MODULE_DIRECTORY),
         std::move(receiver), options);
     check_both(render(polygons), expected);
+    // 既存の EON 受光面で，両近似の raygen を経由して MC に戻る．
+    polygons.set_method(pl::Method::cltc);
+    const auto cltc = render(polygons);
+    polygons.set_method(pl::Method::cltc_uniform);
+    const auto mixture = render(polygons);
+    if (!(cltc.r > 0 && cltc.g == 0 && std::abs(cltc.r - cltc.b) < 1e-5f
+        && mixture.r > 0 && mixture.g == 0 && std::abs(mixture.r - mixture.b) < 1e-5f
+        && std::abs(mixture.r - cltc.r) > 1e-6f))
+        throw std::runtime_error("CLTC 切り替え後の色または光源の対称性が一致しません");
+    polygons.set_method(pl::Method::reference);
 
     // 対角線で半分に切った緑の三角形．法線方向から見た積分は対称性により半分．
     options.lights = {{.id = "green", .type = pl::LightShape::triangle,

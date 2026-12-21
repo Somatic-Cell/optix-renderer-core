@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "polygonal_lighting",
+    "width": 960,
+    "height": 1200,
+    "samples_per_light": 1,
+    "seed": 1,
+    "method": "cltc",
+    "eon_comparison_samples": 2048
+  },
+  "scene": {
+    "models": [
+      {
+        "id": "bust",
+        "path": "../../../assets/antinoos/Antinoos_smooth.ply"
+      }
+    ],
+    "materials": [
+      {
+        "id": "plaster",
+        "type": "eon",
+        "reflectance": [1, 1, 1],
+        "roughness": 1.0
+      }
+    ],
+    "instances": [
+      {
+        "id": "antinoos",
+        "model": "bust",
+        "transform": [
+          [0.01, 0, 0, -0.42],
+          [0, 0, 0.01, 0],
+          [0, -0.01, 0, 0.45]
+        ],
+        "material_override": "plaster"
+      }
+    ]
+  },
+  "lights": [
+    {
+      "id": "amber",
+      "type": "rectangle",
+      "center": [-0.61, 1.18, 0.85],
+      "half_u": [0.1108001, -0.0, 0.09353255],
+      "half_v": [-0.07053065, -0.3060548, 0.083551695],
+      "radiance": [15.8, 3.45, 0.58],
+      "two_sided": false
+    },
+    {
+      "id": "teal",
+      "type": "rectangle",
+      "center": [0.79, 1.1, -0.98],
+      "half_u": [-0.15918378, 0.0, -0.112630035],
+      "half_v": [0.079137105, -0.63539558, -0.11184711],
+      "radiance": [0.06, 6.1, 6.9],
+      "two_sided": false
+    },
+    {
+      "id": "key",
+      "type": "rectangle",
+      "center": [0.9, 1.26, 1.41],
+      "half_u": [0.218332275, 0.0, -0.14117726],
+      "half_v": [0.043602825, -0.28905308, 0.067432275],
+      "radiance": [11.8, 11.8, 11.8],
+      "two_sided": false
+    }
+  ],
+  "camera": {
+    "pose": {
+      "position": [1.73, 0.31, 1.48],
+      "target": [0.07, 0.879, 0.114],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 28.15
+    }
+  },
+  "output": {
+    "path": "../../../output/antinoos_portrait.exr",
+    "format": "exr"
+  }
+}

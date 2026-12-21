@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "polygonal_lighting",
+    "width": 960,
+    "height": 1200,
+    "samples_per_light": 1,
+    "seed": 1,
+    "method": "cltc",
+    "eon_comparison_samples": 2048
+  },
+  "scene": {
+    "models": [
+      {
+        "id": "bust",
+        "path": "../../../assets/antinoos/Antinoos_smooth.ply"
+      }
+    ],
+    "materials": [
+      {
+        "id": "plaster",
+        "type": "eon",
+        "reflectance": [1, 1, 1],
+        "roughness": 0.7
+      }
+    ],
+    "instances": [
+      {
+        "id": "antinoos",
+        "model": "bust",
+        "transform": [
+          [0.01, 0, 0, -0.42],
+          [0, 0, 0.01, 0],
+          [0, -0.01, 0, 0.45]
+        ],
+        "material_override": "plaster"
+      }
+    ]
+  },
+  "lights": [
+    {
+      "id": "key",
+      "type": "rectangle",
+      "center": [-0.1591587, 1.4177692, 1.4065847],
+      "half_u": [0.0725029, -0.0194676, 0.0276467],
+      "half_v": [-0.1114936, -0.2628238, 0.1073211],
+      "radiance": [40.9560661, 40.9560661, 40.9560661],
+      "two_sided": false
+    },
+    {
+      "id": "teal",
+      "type": "rectangle",
+      "center": [0.4470512, 0.7762656, -1.0934327],
+      "half_u": [-0.1086827, 0.0266679, -0.0264933],
+      "half_v": [-0.0797429, -0.3404395, -0.0155559],
+      "radiance": [0.4018351, 9.4833069, 11.5728502],
+      "two_sided": false
+    },
+    {
+      "id": "amber",
+      "type": "rectangle",
+      "center": [-1.1408898, 0.3678834, 0.4209136],
+      "half_u": [0.019761, -0.0167676, 0.0756859],
+      "half_v": [0.0789389, -0.287672, -0.0843415],
+      "radiance": [43.3912544, 10.4139004, 1.9959977],
+      "two_sided": false
+    }
+  ],
+  "camera": {
+    "pose": {
+      "position": [1.73, 0.31, 1.48],
+      "target": [0.07, 0.879, 0.114],
+      "up": [0.0, 1.0, 0.0]
+    },
+    "projection": {
+      "type": "pinhole",
+      "vertical_fov_degrees": 28.15
+    }
+  },
+  "output": {
+    "path": "../../../output/antinoos_sculptural.exr",
+    "format": "exr"
+  }
+}

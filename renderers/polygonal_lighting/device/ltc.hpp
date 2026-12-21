@@ -1,5 +1,6 @@
 #pragma once
 
+#include "transmittance.hpp"
 #include <renderer/polygonal_lighting/polygon_lights.hpp>
 #include <cuda_render_math/orthonormal_basis.hpp>
 
@@ -30,7 +31,11 @@ struct CosineIntegral
     {
         const float r2 = dot(direction, direction);
         if (!(r2 > 0.0f)) return;
-        const auto v = direction * cuda_render_math::rsqrt(r2);
+        add_unit(direction * cuda_render_math::rsqrt(r2));
+    }
+
+    CUDA_RENDER_MATH_HD void add_unit(vec3f v)
+    {
         if (started) sum += edge(last, v);
         else first = v;
         last = v;
@@ -82,18 +87,51 @@ struct HemisphereClip
     }
 };
 
+// 物理半球で切った多角形を北極と各辺の球面三角形に分け，Ω / (2π) を求める．
+// CLTC と一様分布の混合で使う．逆変換後の半球で一様成分を切らない．
+struct UniformIntegral
+{
+    vec3f first{}, last{};
+    float sum{};
+    bool started{};
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD static float half_angle(vec3f a, vec3f b)
+    {
+        return ::atan2f(cross(a, b).z, 1.0f + a.z + b.z + dot(a, b));
+    }
+
+    CUDA_RENDER_MATH_HD void add(vec3f direction)
+    {
+        const float r2 = dot(direction, direction);
+        if (!(r2 > 0.0f)) return;
+        const auto v = direction * cuda_render_math::rsqrt(r2);
+        if (started) sum += half_angle(last, v);
+        else first = v;
+        last = v;
+        started = true;
+    }
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD float value() const
+    {
+        if (!started) return 0.0f;
+        return ::fminf(1.0f, ::fabsf(sum + half_angle(last, first)) * std::numbers::inv_pi_v<float>);
+    }
+};
+
+enum class BaseLobe { cosine, uniform, none };
+
 struct LtcLobes
 {
-    vec3f diffuse;
-    vec3f specular;
+    vec3f base_weight;
+    vec3f transformed_weight;
     vec4f inverse; // selfshadow/ltc_code の ltc_1.dds，列優先の XZ 部分
 };
 
-// MC と同じ幾何法線・シェーディング法線の半球で制限し，光沢ローブには
+// MC と同じ幾何法線・シェーディング法線の半球で制限し，変換ローブには
 // 逆変換後の clamped cosine の支持域も適用する．光源の片面判定は積分前に行う．
-template<bool glossy>
+template<bool transformed_lobe, bool medium = false, BaseLobe base = BaseLobe::cosine>
 [[nodiscard]] CUDA_RENDER_MATH_HD inline vec3f integrate_ltc(
-    const PolygonLights& lights, vec3f point, vec3f side, vec3f ns, vec3f wo, const LtcLobes& lobes)
+    const PolygonLights& lights, vec3f point, vec3f side, vec3f ns, vec3f wo, const LtcLobes& lobes, vec3f sigma_t = {})
 {
     const float cos_o = dot(ns, wo);
     if (cos_o == 0.0f) return {};
@@ -111,38 +149,61 @@ template<bool glossy>
         const float h = dot(light.normal, point - v[0].position);
         if (h == 0 || (h < 0 && !light.emission.two_sided)) continue;
 
-        HemisphereClip geometry, shading, transformed;
-        CosineIntegral diffuse, specular;
-        auto spec_edge = [&](vec3f p) { specular.add(p); };
-        auto surface_edge = [&](vec3f p)
+        // 媒質があるときだけ，光源側の透過率を三角形ごとに掛ける．
+        const unsigned int pieces = medium ? light.count - 2 : 1;
+        for (unsigned int k = 0; k < pieces; ++k)
         {
-            diffuse.add(p);
-            if constexpr (glossy)
+            HemisphereClip geometry, shading, transformed;
+            CosineIntegral diffuse, specular;
+            UniformIntegral uniform;
+            auto spec_edge = [&](vec3f p) { specular.add(p); };
+            auto surface_edge = [&](vec3f p)
             {
-                const auto m = lobes.inverse;
-                const vec3f q{m.x*p.x + m.z*p.z, p.y, m.y*p.x + m.w*p.z};
-                transformed.add(q, q.z, spec_edge);
+                if constexpr (base == BaseLobe::cosine) diffuse.add(p);
+                if constexpr (base == BaseLobe::uniform) uniform.add(p);
+                if constexpr (transformed_lobe)
+                {
+                    const auto m = lobes.inverse;
+                    const vec3f q{m.x*p.x + m.z*p.z, p.y, m.y*p.x + m.w*p.z};
+                    transformed.add(q, q.z, spec_edge);
+                }
+            };
+            auto geometry_edge = [&](vec3f p)
+            {
+                const vec3f local{dot(x, p), dot(y, p), dot(n, p)};
+                shading.add(local, local.z, surface_edge);
+            };
+            auto le = light.emission.radiance;
+            if constexpr (medium)
+            {
+                const auto a = v[0].position - point;
+                const auto b = v[k + 1].position - point;
+                const auto c = v[k + 2].position - point;
+                le = cwise_mul(le, kt_transmittance(sigma_t, a, b, c));
+                geometry.add(a, dot(side, a), geometry_edge);
+                geometry.add(b, dot(side, b), geometry_edge);
+                geometry.add(c, dot(side, c), geometry_edge);
             }
-        };
-        auto geometry_edge = [&](vec3f p)
-        {
-            const vec3f local{dot(x, p), dot(y, p), dot(n, p)};
-            shading.add(local, local.z, surface_edge);
-        };
-        for (unsigned int j = 0; j < light.count; ++j)
-        {
-            const auto p = v[j].position - point;
-            geometry.add(p, dot(side, p), geometry_edge);
+            else
+            {
+                for (unsigned int j = 0; j < light.count; ++j)
+                {
+                    const auto p = v[j].position - point;
+                    geometry.add(p, dot(side, p), geometry_edge);
+                }
+            }
+            geometry.close(geometry_edge);
+            shading.close(surface_edge);
+            vec3f value{};
+            if constexpr (base == BaseLobe::cosine) value = lobes.base_weight * diffuse.value();
+            if constexpr (base == BaseLobe::uniform) value = lobes.base_weight * uniform.value();
+            if constexpr (transformed_lobe)
+            {
+                transformed.close(spec_edge);
+                value += lobes.transformed_weight * specular.value();
+            }
+            result += cwise_mul(le, value);
         }
-        geometry.close(geometry_edge);
-        shading.close(surface_edge);
-        vec3f value = lobes.diffuse * diffuse.value();
-        if constexpr (glossy)
-        {
-            transformed.close(spec_edge);
-            value += lobes.specular * specular.value();
-        }
-        result += cwise_mul(light.emission.radiance, value);
     }
     return result;
 }

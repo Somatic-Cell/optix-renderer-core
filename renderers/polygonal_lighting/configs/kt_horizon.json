@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "polygonal_lighting",
+    "method": "kt2025",
+    "width": 960,
+    "height": 320,
+    "samples_per_light": 4,
+    "seed": 1
+  },
+  "medium": {
+    "sigma_t": [0.05, 0.05, 0.05],
+    "albedo": [1, 1, 1],
+    "g": 0.6,
+    "miss_distance": 0.02,
+    "quadrature_intervals": 128,
+    "quadrature": "trapezoid",
+    "volume_only": true
+  },
+  "scene": {
+    "models": [
+      { "id": "quad", "path": "models/area_light.obj" }
+    ],
+    "materials": [
+      { "id": "black", "type": "lambert", "reflectance": [0, 0, 0] }
+    ],
+    "instances": [
+      {
+        "id": "stop",
+        "model": "quad",
+        "material_override": "black",
+        "transform": [[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, -0.02]]
+      }
+    ]
+  },
+  "lights": [
+    {
+      "id": "strip",
+      "type": "rectangle",
+      "center": [1, 0, -0.01],
+      "half_u": [0, 0, 0.003],
+      "half_v": [0, 0.25, 0],
+      "radiance": [1500000, 1500000, 1500000],
+      "two_sided": false
+    }
+  ],
+  "camera": {
+    "pose": {
+      "position": [0, 0, 0],
+      "target": [0, 0, -1],
+      "up": [0, 1, 0]
+    },
+    "projection": { "type": "pinhole", "vertical_fov_degrees": 8 }
+  },
+  "output": { "path": "../../../output/kt_horizon.exr", "format": "exr" }
+}

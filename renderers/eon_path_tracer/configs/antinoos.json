@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "renderer": {
+    "type": "eon_path_tracer",
+    "width": 960,
+    "height": 1200,
+    "spp": 50,
+    "max_bounces": 50,
+    "seed": 1
+  },
+  "scene": {
+    "models": [
+      { "id": "bust", "path": "../../../assets/antinoos/Antinoos_smooth.ply" }
+    ],
+    "materials": [
+      { "id": "plaster", "type": "eon", "reflectance": [1, 1, 1], "roughness": 1.0 }
+    ],
+    "instances": [
+      {
+        "id": "antinoos",
+        "model": "bust",
+        "transform": [[0.01, 0, 0, -0.42], [0, 0, 0.01, 0], [0, -0.01, 0, 0.45]],
+        "material_override": "plaster"
+      }
+    ]
+  },
+  "light": {
+    "center": [0.9, 1.26, 1.41],
+    "half_u": [0.43666455, 0.0, -0.28235452],
+    "half_v": [0.08720565, -0.57810616, 0.13486455],
+    "radiance": [3, 3, 3]
+  },
+  "camera": {
+    "pose": {
+      "position": [1.73, 0.31, 1.48],
+      "target": [0.07, 0.879, 0.114],
+      "up": [0, 1, 0]
+    },
+    "projection": { "type": "pinhole", "vertical_fov_degrees": 28.15 }
+  },
+  "roi": { "x": 250, "y": 320, "width": 480, "height": 255 },
+  "output": { "path": "../../../output/eon_pt/antinoos.exr", "format": "exr" }
+}

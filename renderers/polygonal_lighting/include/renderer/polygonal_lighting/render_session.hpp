@@ -35,6 +35,7 @@ struct SessionOptions
     GgxDiffuse ggx_diffuse = GgxDiffuse::gltf;
     bool progressive = false;
     bool timing = false;
+    std::optional<MediumSettings> medium;
 };
 
 // 一次交差と材質表を共有し，手法ごとに別の raygen を使う．
@@ -56,7 +57,8 @@ public:
 
     void set_method(Method method);
     [[nodiscard]] Method method() const noexcept;
-    [[nodiscard]] std::optional<std::string> ltc_unavailable_reason() const;
+    [[nodiscard]] Method analytic_method() const noexcept;
+    [[nodiscard]] std::optional<std::string> analytic_unavailable_reason() const;
     // 現在の条件で投入済みの標本数と，collect / wait_idle で回収した直近の GPU 時間．
     [[nodiscard]] std::uint64_t accumulated_samples_per_light() const noexcept;
     [[nodiscard]] std::optional<float> last_gpu_ms() const noexcept;

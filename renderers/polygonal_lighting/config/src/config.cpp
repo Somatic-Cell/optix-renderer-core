@@ -16,8 +16,9 @@ namespace renderer::polygonal_lighting
 {
 namespace
 {
-constexpr std::array<std::pair<std::string_view, Method>, 2> methods{{
-    {"reference", Method::reference}, {"ltc", Method::ltc}
+constexpr std::array<std::pair<std::string_view, Method>, 5> methods{{
+    {"reference", Method::reference}, {"ltc", Method::ltc}, {"kt2025", Method::kt2025},
+    {"cltc", Method::cltc}, {"cltc_uniform", Method::cltc_uniform}
 }};
 constexpr std::array<std::pair<std::string_view, GgxDiffuse>, 2> diffuse_models{{
     {"gltf", GgxDiffuse::gltf}, {"lambert", GgxDiffuse::lambert}
@@ -37,6 +38,7 @@ constexpr auto renderer_fields = [](auto& fields, auto& value)
     fields.field("method", value.method, config_io::JsonEnumCodec{methods});
     fields.field("ggx_diffuse", value.ggx_diffuse, config_io::JsonEnumCodec{diffuse_models});
     fields.field("benchmark_frames", value.benchmark_frames);
+    fields.field("eon_comparison_samples", value.eon_comparison_samples);
     validate_sampling(value.sampling);
 };
 
@@ -62,6 +64,21 @@ constexpr auto light_fields = [](auto& fields, auto& value)
     fields.field("two_sided", value.two_sided);
 };
 
+constexpr std::array<std::pair<std::string_view, Quadrature>, 2> quadratures{{
+    {"trapezoid", Quadrature::trapezoid}, {"left", Quadrature::left}
+}};
+
+constexpr auto medium_fields = [](auto& fields, auto& value)
+{
+    fields.required("sigma_t", value.sigma_t, config_io::JsonVector3Codec{});
+    fields.required("albedo", value.albedo, config_io::JsonVector3Codec{});
+    fields.required("g", value.g);
+    fields.required("miss_distance", value.miss_distance);
+    fields.field("quadrature_intervals", value.quadrature_intervals);
+    fields.field("quadrature", value.quadrature, config_io::JsonEnumCodec{quadratures});
+    fields.field("volume_only", value.volume_only);
+};
+
 constexpr auto config_fields = [](auto& fields, auto& value)
 {
     app_support::bind_schema_version(fields);
@@ -69,6 +86,7 @@ constexpr auto config_fields = [](auto& fields, auto& value)
     fields.required("renderer", value.renderer);
     fields.required("scene", value.scene);
     fields.field("lights", value.lights, config_io::JsonArrayCodec{config_io::JsonObjectCodec{light_fields}});
+    fields.optional_field("medium", value.medium, config_io::JsonObjectCodec{medium_fields});
     fields.field("camera", value.camera, app_support::CameraSettingsCodec{});
     fields.field("output", value.output, app_support::OutputSettingsCodec{});
 };
@@ -85,6 +103,15 @@ void validate_config(const RenderConfig& value)
     catch (const std::length_error& error)
     {
         throw std::invalid_argument(error.what());
+    }
+    validate_medium(value.medium, value.renderer.method, !value.lights.empty());
+    if (value.renderer.eon_comparison_samples)
+    {
+        if (!is_cltc(value.renderer.method) || value.renderer.benchmark_frames || value.medium
+            || value.output.format != image_export::ImageFileFormat::exr)
+            throw std::invalid_argument("EON comparison requires CLTC, linear EXR, no medium and no benchmark");
+        if (value.renderer.eon_comparison_samples % 2 != 0)
+            throw std::invalid_argument("eon_comparison_samples must be even for the split estimate");
     }
     static_cast<void>(prepare_lights(value.lights));
     static_cast<void>(camera::prepare_camera(value.camera, value.renderer.extent));

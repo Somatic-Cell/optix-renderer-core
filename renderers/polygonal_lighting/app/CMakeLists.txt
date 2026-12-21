@@ -22,6 +22,9 @@ foreach(app IN ITEMS polygonal_lighting_cli polygonal_lighting_viewer)
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                 "${CMAKE_CURRENT_SOURCE_DIR}/../data/ltc/LICENSE.txt"
                 "$<TARGET_FILE_DIR:${app}>/LTC_LICENSE.txt"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/../data/eon/LICENSE.txt"
+                "$<TARGET_FILE_DIR:${app}>/EON_LICENSE.txt"
             VERBATIM)
     endif()
 endforeach()

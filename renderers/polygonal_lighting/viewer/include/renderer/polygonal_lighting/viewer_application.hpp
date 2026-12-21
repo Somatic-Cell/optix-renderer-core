@@ -42,17 +42,24 @@ public:
         auto result = SessionFrameSource::info();
         result.visualization_names = {"Monte Carlo"};
         result.progressive_visualization = 0;
-        if (const auto& reason = session_.ltc_unavailable_reason())
-            result.visualization_note = "LTC unavailable: " + *reason;
+        const std::string name = method_name(session_.analytic_method());
+        if (const auto& reason = session_.analytic_unavailable_reason())
+            result.visualization_note = name + " unavailable: " + *reason;
         else
-            result.visualization_names.emplace_back("LTC (Heitz)");
-        result.visualization_index = session_.method() == Method::ltc ? 1 : 0;
+        {
+            result.visualization_names.push_back(name);
+            if (session_.analytic_method() == Method::cltc)
+                result.visualization_names.emplace_back(method_name(Method::cltc_uniform));
+        }
+        result.visualization_index = session_.method() == Method::reference ? 0 :
+            session_.method() == Method::cltc_uniform ? 2 : 1;
         return result;
     }
 
     void set_visualization(std::size_t index) override
     {
-        session_.set_method(index == 0 ? Method::reference : Method::ltc);
+        session_.set_method(index == 0 ? Method::reference :
+            index == 2 ? Method::cltc_uniform : session_.analytic_method());
     }
 
     task_execution::MaintenanceStatus collect() override
@@ -87,18 +94,29 @@ private:
     options.progressive = true;
     options.timing = true;
     options.lights = config.lights;
+    options.medium = config.medium;
     options.frame_slots = 2;
     options.optix_validation = config.device.optix_validation;
 
     const auto stats = std::make_shared<detail::LightingStats>();
     stats->method = options.method;
-    application.draw_inspector = [stats]
+    application.draw_inspector = [stats, medium = config.medium]
     {
         const std::lock_guard lock(stats->mutex);
+        if (medium)
+        {
+            ImGui::Text("HG g = %.3f (%s)", medium->g, medium->volume_only ? "volume only" : "surface + volume");
+            if (stats->method == Method::kt2025)
+                ImGui::Text("KT 2025: %u intervals (%s)", medium->quadrature_intervals,
+                    medium->quadrature == Quadrature::trapezoid ? "trapezoid" : "left");
+        }
         if (stats->method == Method::reference)
             ImGui::Text("MC samples / light (submitted): %llu", static_cast<unsigned long long>(stats->submitted));
         if (stats->gpu_ms)
-            ImGui::Text("Last GPU pass (%s): %.3f ms", stats->method == Method::ltc ? "LTC" : "MC", *stats->gpu_ms);
+        {
+            const auto label = method_name(stats->method);
+            ImGui::Text("Last GPU pass (%s): %.3f ms", label, *stats->gpu_ms);
+        }
     };
 
     application.create_source = [options, stats, scene_settings = config.scene, ordinal = config.device.ordinal](

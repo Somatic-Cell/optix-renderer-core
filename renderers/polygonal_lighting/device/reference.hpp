@@ -1,6 +1,7 @@
 #pragma once
 
 #include "polygon.hpp"
+#include "transmittance.hpp"
 #include <renderer/interaction/surface_interaction.hpp>
 #include <renderer/optix_scene/mesh_light_tables_view.hpp>
 #include <renderer/optix_scene/surface_tables_view.hpp>
@@ -44,10 +45,10 @@ struct TriangleId
 
 // 平面光源では dω = |h| / r³ dA．光源から受光点までの符号付き高さ h は
 // 同じ光源上の全標本で共通なので，発光面の表裏判定もここで済む．
-template<class Eval>
+template<bool medium, class Eval>
 [[nodiscard]] CUDA_RENDER_MATH_HD inline vec3f integrate_polygons(
     const PolygonLights& polygons, const SamplingSettings& settings, std::uint64_t pixel,
-    const interaction::SurfaceInteraction& surface, vec3f side, Eval eval)
+    const interaction::SurfaceInteraction& surface, vec3f side, vec3f sigma_t, Eval eval)
 {
     cuda_sampling::pcg32 rng(settings.seed, pixel);
     const float inv_count = 1.0f / static_cast<float>(settings.samples_per_light);
@@ -71,7 +72,9 @@ template<class Eval>
             const float cos_i = dot(surface.shading_normal, wi);
             const float cos_light = cuda_render_math::abs(h) * inv_r;
             const float weight = (sample.inverse_pdf * inv_r) * inv_r;
-            sum += eval(wi, cos_i) * (cuda_render_math::abs(cos_i) * cos_light * weight);
+            auto f = eval(wi, cos_i);
+            if constexpr (medium) f = cwise_mul(f, transmittance(sigma_t, ::sqrtf(r2)));
+            sum += f * (cuda_render_math::abs(cos_i) * cos_light * weight);
         }
         result += cwise_mul(light.emission.radiance, sum * inv_count);
     }
@@ -80,15 +83,15 @@ template<class Eval>
 
 // 全光源を列挙し，光源ごとの面積積分の推定値を足す．
 // eval は余弦を含まない BRDF．pdf_area は光源内で三角形を選ぶ確率を含む．
-template<class Eval>
+template<bool medium, class Eval>
 [[nodiscard]] CUDA_RENDER_MATH_HD inline vec3f integrate_lights(
     const PolygonLights& polygons, const optix_scene::SurfaceTablesView& tables,
     const optix_scene::MeshLightTablesView& lights,
     const SamplingSettings& settings, std::uint64_t pixel, TriangleId hit,
-    const interaction::SurfaceInteraction& surface, vec3f side, Eval eval)
+    const interaction::SurfaceInteraction& surface, vec3f side, vec3f sigma_t, Eval eval)
 {
-    if (polygons.count)
-        return integrate_polygons(polygons, settings, pixel, surface, side, eval);
+    if (medium || polygons.count)
+        return integrate_polygons<medium>(polygons, settings, pixel, surface, side, sigma_t, eval);
 
     // D1 の発光メッシュを持つシーン専用．
     cuda_sampling::pcg32 rng(settings.seed, pixel);

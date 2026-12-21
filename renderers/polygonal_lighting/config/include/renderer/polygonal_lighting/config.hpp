@@ -10,6 +10,7 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace renderer::polygonal_lighting
@@ -20,6 +21,7 @@ struct RendererSettings
     SamplingSettings sampling{};
     Method method = Method::reference;
     GgxDiffuse ggx_diffuse = GgxDiffuse::gltf;
+    std::uint32_t eon_comparison_samples = 0; // CLI で両近似と比較する MC の 1 灯あたりの総標本数
     std::uint32_t benchmark_frames = 0; // CLI のみ．0 は計測ループを省略
 };
 
@@ -31,6 +33,7 @@ struct RenderConfig
     image_export::ExportSettings output{.path = "polygonal_lighting.png"};
     scene_io::SceneSettings scene;
     std::vector<LightSettings> lights;
+    std::optional<MediumSettings> medium;
 };
 
 void from_json(const nlohmann::json& document, RendererSettings& value);
