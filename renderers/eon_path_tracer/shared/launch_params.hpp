@@ -37,7 +37,6 @@ struct LaunchParams
     std::uint64_t seed;
     unsigned max_bounces;
     unsigned first, count;
-    Sampler sampler;
     Integrator integrator;
 };
 } // namespace renderer::eon_path_tracer

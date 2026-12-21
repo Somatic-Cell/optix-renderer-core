@@ -1,5 +1,6 @@
 #pragma once
 
+#include "eon_atc5.h"
 #include <renderer/bsdf/eon.hpp>
 #include <renderer/emitter/rectangle.hpp>
 
@@ -9,33 +10,70 @@ using cuda_render_math::vec2f;
 using cuda_render_math::vec3f;
 using bsdf::TransportMode;
 
-enum class Sampler : unsigned { cosine, cltc_uniform };
 enum class Integrator : unsigned { pt, nee_mis };
 
-// 両手法の評価対象は常に元の EON．方向，立体角 PDF，f cos / PDF をセットで扱う．
-struct Proposal
+// どの提案分布も，同じ局所座標と EON の評価値を使う．
+struct Surface
 {
-    Sampler sampler;
     bsdf::Eon eon;
     vec3f wo;
 
+    [[nodiscard]] CUDA_RENDER_MATH_HD bsdf::BsdfSample weighted(vec3f wi, float p) const
+    {
+        if (!(p > 0.0f && wi.z > 0.0f)) return {};
+        return {wi, eon.eval(wo, wi, TransportMode::radiance) * (wi.z / p), p};
+    }
+};
+
+struct CosineProposal
+{
+    Surface surface;
+
     [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wi) const
     {
-        return sampler == Sampler::cosine ? sampling::cosine_hemisphere_pdf(wi.z)
-            : eon.pdf(wo, wi, TransportMode::radiance);
+        return sampling::cosine_hemisphere_pdf(wi.z);
     }
 
     [[nodiscard]] CUDA_RENDER_MATH_HD bsdf::BsdfSample sample(vec2f u) const
     {
-        if (sampler == Sampler::cltc_uniform)
-            return eon.sample_2d(wo, u, TransportMode::radiance);
-
         const auto wi = sampling::sample_cosine_hemisphere(u);
-        const float p = sampling::cosine_hemisphere_pdf(wi.z);
-        if (!(p > 0.0f)) return {};
-        const auto weight = eon.roughness == 0.0f ? eon.reflectance
-            : eon.eval(wo, wi, TransportMode::radiance) * (wi.z / p);
-        return {wi, weight, p};
+        const float p = pdf(wi);
+        if (surface.eon.roughness == 0.0f && p > 0.0f) return {wi, surface.eon.reflectance, p};
+        return surface.weighted(wi, p);
+    }
+};
+
+struct CltcUniformProposal
+{
+    Surface surface;
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wi) const
+    {
+        return surface.eon.pdf(surface.wo, wi, TransportMode::radiance);
+    }
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD bsdf::BsdfSample sample(vec2f u) const
+    {
+        return surface.eon.sample_2d(surface.wo, u, TransportMode::radiance);
+    }
+};
+
+struct Atc5Proposal
+{
+    Surface surface;
+    // prepare と方位角変換は提供ヘッダに任せ，係数はこの頂点の NEE と経路継続で共有する．
+    eon_atc5::Proposal prepared = eon_atc5::prepare(surface.eon.roughness,
+        {surface.wo.x, surface.wo.y, surface.wo.z});
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD float pdf(vec3f wi) const
+    {
+        return eon_atc5::pdf(prepared, {wi.x, wi.y, wi.z});
+    }
+
+    [[nodiscard]] CUDA_RENDER_MATH_HD bsdf::BsdfSample sample(vec2f u) const
+    {
+        const auto s = eon_atc5::sample(prepared, u.x, u.y);
+        return surface.weighted({s.wi.x, s.wi.y, s.wi.z}, s.pdf);
     }
 };
 

@@ -13,9 +13,6 @@ namespace renderer::eon_path_tracer
 {
 namespace
 {
-constexpr std::array<std::pair<std::string_view, Sampler>, 2> samplers{{
-    {"cosine", Sampler::cosine}, {"cltc_uniform", Sampler::cltc_uniform}
-}};
 constexpr std::array<std::pair<std::string_view, Integrator>, 2> integrators{{
     {"pt", Integrator::pt}, {"nee_mis", Integrator::nee_mis}
 }};
@@ -28,6 +25,7 @@ constexpr auto renderer_fields = [](auto& f, Config& c)
     f.required("width", c.extent.width);
     f.required("height", c.extent.height);
     f.field("spp", c.spp);
+    f.optional_field("target_gpu_ms", c.target_gpu_ms);
     f.field("max_bounces", c.max_bounces);
     f.field("seed", c.seed);
     f.optional_field("sampler", c.sampler, config_io::JsonEnumCodec{samplers});
@@ -66,6 +64,8 @@ void from_json(const nlohmann::json& document, Config& config)
     });
     if (!config.spp || !config.max_bounces)
         throw std::invalid_argument("spp and max_bounces must be positive");
+    if (config.target_gpu_ms == 0)
+        throw std::invalid_argument("target_gpu_ms must be positive");
     if (config.output.format != image_export::ImageFileFormat::exr)
         throw std::invalid_argument("Use linear EXR output for EON comparisons");
     const auto [w, h] = config.extent;

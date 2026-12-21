@@ -12,7 +12,7 @@
   "medium": {
     "sigma_t": [0.12, 0.12, 0.12],
     "albedo": [0.9, 0.9, 0.9],
-    "g": 0.2,
+    "g": 0.25,
     "miss_distance": 30.0,
     "quadrature_intervals": 64,
     "quadrature": "trapezoid",
@@ -34,15 +34,15 @@
     ]
   },
   "lights": [
-    {
-      "id": "window",
-      "type": "rectangle",
-      "center": [-8.1, 1.4, -0.28],
-      "half_u": [0, 0, 1.05],
-      "half_v": [0, -1.05, 0],
-      "radiance": [12, 12, 12],
-      "two_sided": true
-    }
+  {
+  "id": "single_panel",
+  "type": "rectangle",
+  "center": [-2.11041356, 1.39393985, -0.28],
+  "half_u": [0, 0, 0.2],
+  "half_v": [-0.02878797, 0.19791729, 0],
+  "radiance": [100, 100, 100],
+  "two_sided": false
+}
   ],
   "camera": {
     "pose": {

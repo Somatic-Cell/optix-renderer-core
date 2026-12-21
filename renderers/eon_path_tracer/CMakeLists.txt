@@ -30,3 +30,14 @@ if(BUILD_TESTING)
         LINK renderer::bsdf renderer::emitter
         LABELS cpu eon_path_tracer)
 endif()
+
+if(BUILD_TESTING AND RENDERER_ENABLE_GPU_TESTS)
+    renderer_add_cuda_module(renderer_eon_atc5_probe tests/atc5_probe.cu
+        STAGE_AS tests/eon_atc5_probe.fatbin)
+    renderer_add_test(eon_atc5_gpu
+        SOURCES tests/atc5_gpu_test.cpp
+        LINK cuda_driver_wrapper::cuda_driver_wrapper
+        ARGS "$<TARGET_OBJECTS:renderer_eon_atc5_probe>"
+        LABELS gpu eon_path_tracer)
+    add_dependencies(renderer_eon_atc5_gpu_test renderer_eon_atc5_probe)
+endif()

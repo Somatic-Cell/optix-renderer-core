@@ -23,7 +23,7 @@ struct Vertex
 {
     vec3f point, origin, ng;
     orthonormal_basis3f frame;
-    Proposal proposal;
+    Surface surface;
 };
 
 __device__ Vertex vertex(vec3f wo)
@@ -40,7 +40,7 @@ __device__ Vertex vertex(vec3f wo)
     if (dot(ns, wo) <= 0.0f) ns = ng;
     const auto frame = basis_from_unit_normal(ns);
     const auto origin = optix_scene::device::shadow_origin(p, ng, __uint_as_float(offset));
-    return {p, origin, ng, frame, {params.sampler, {material.reflectance, material.roughness.x},
+    return {p, origin, ng, frame, {{material.reflectance, material.roughness.x},
         to_local(frame, wo)}};
 }
 
@@ -53,7 +53,13 @@ __device__ bool blocked(vec3f origin, vec3f target)
     return optixHitObjectIsHit();
 }
 
-__device__ vec3f next_event(const Vertex& v, vec2f u)
+struct LightSample
+{
+    vec3f wi{};
+    float pdf{};
+};
+
+__device__ LightSample sample_light(const Vertex& v, vec2f u)
 {
     const auto& light = params.light;
     const auto target = emitter::sample_position(light, u);
@@ -64,9 +70,7 @@ __device__ vec3f next_event(const Vertex& v, vec2f u)
     const float pl = light_pdf(light, wi, r2);
     const auto local = to_local(v.frame, wi);
     if (!(pl > 0.0f && local.z > 0.0f) || blocked(v.origin, target)) return {};
-    const float w = mis_weight(pl, v.proposal.pdf(local));
-    const auto f = v.proposal.eon.eval(v.proposal.wo, local, bsdf::TransportMode::radiance);
-    return cwise_mul(light.radiance, f) * (w * local.z / pl);
+    return {local, pl};
 }
 
 struct Path
@@ -79,6 +83,7 @@ struct Path
     }
 };
 
+template<class Proposal>
 __device__ Path trace_path(Ray ray, pcg32& directions, pcg32& lights)
 {
     Path path;
@@ -109,14 +114,20 @@ __device__ Path trace_path(Ray ray, pcg32& directions, pcg32& lights)
         }
         if (depth == params.max_bounces) break;
         const auto v = vertex(-ray.direction);
-        if (!(v.proposal.wo.z > 0.0f)) break;
-        if (nee)
+        if (!(v.surface.wo.z > 0.0f)) break;
+        // shadow ray をトレースする間，ATC の係数を保持する必要はない．
+        const auto light = nee
+            ? sample_light(v, {lights.next_1d_open(), lights.next_1d_open()}) : LightSample{};
+        const Proposal proposal{v.surface};
+        if (light.pdf > 0.0f)
         {
-            const auto direct = next_event(v, {lights.next_1d_open(), lights.next_1d_open()});
+            const float w = mis_weight(light.pdf, proposal.pdf(light.wi));
+            const auto f = v.surface.eon.eval(v.surface.wo, light.wi, bsdf::TransportMode::radiance);
+            const auto direct = cwise_mul(params.light.radiance, f) * (w * light.wi.z / light.pdf);
             path.add(depth + 1, cwise_mul(beta, direct));
         }
 
-        const auto sample = v.proposal.sample({directions.next_1d_open(), directions.next_1d_open()});
+        const auto sample = proposal.sample({directions.next_1d_open(), directions.next_1d_open()});
         if (!(sample.probability > 0.0f)) break;
         const auto wi = normalize(to_world(v.frame, sample.wi));
         // 幾何面の下への反射は寄与 0．再抽選で PDF を変えない．
@@ -130,16 +141,17 @@ __device__ Path trace_path(Ray ray, pcg32& directions, pcg32& lights)
 }
 
 // 標本番号ごとに初期値を分ける．終了深度，NEE の有無，バッチ分割に依存させない．
-__device__ std::uint64_t sample_seed(unsigned sample)
+__device__ std::uint64_t sample_seed(std::uint64_t sample)
 {
-    auto z = params.seed + (std::uint64_t{sample} + 1) * 0x9e3779b97f4a7c15ULL;
+    auto z = params.seed + (sample + 1) * 0x9e3779b97f4a7c15ULL;
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
     return z ^ (z >> 31);
 }
-} // namespace
 
-extern "C" __global__ void __raygen__eon()
+// サンプラごとに raygen を分け，経路上でサンプラを選択する分岐を持たない．
+template<class Proposal>
+__device__ void render_pixel()
 {
     const auto index = optixGetLaunchIndex();
     const auto pixel = std::uint64_t{index.y} * params.width + index.x;
@@ -151,8 +163,10 @@ extern "C" __global__ void __raygen__eon()
         const auto sample = params.first + i;
         const auto seed = sample_seed(sample);
         pcg32 directions(seed, pixel);
-        pcg32 lights(seed, pixel | (std::uint64_t{1} << 62));
-        const auto path = trace_path(ray, directions, lights);
+        // 光源用には 32 bit の標本番号と重ならないキーと，後半の画素数分のストリームを使う．
+        pcg32 lights(sample_seed((std::uint64_t{1} << 32) + sample),
+            pixel + std::uint64_t{params.width} * params.height);
+        const auto path = trace_path<Proposal>(ray, directions, lights);
         const float inv = 1.0f / static_cast<float>(sample + 1);
         result.beauty.add(path.direct + path.indirect, inv);
         result.indirect.add(path.indirect, inv);
@@ -160,6 +174,11 @@ extern "C" __global__ void __raygen__eon()
     params.pixels[pixel] = result;
 }
 
+} // namespace
+
+extern "C" __global__ void __raygen__cosine()       { render_pixel<CosineProposal>(); }
+extern "C" __global__ void __raygen__cltc_uniform() { render_pixel<CltcUniformProposal>(); }
+extern "C" __global__ void __raygen__atc5_t0_safe() { render_pixel<Atc5Proposal>(); }
 extern "C" __global__ void __miss__black() {}
 
 extern "C" __global__ void __closesthit__eon()

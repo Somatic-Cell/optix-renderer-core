@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -46,7 +47,7 @@ void check_scene(const scene::Scene& source)
 }
 
 void save_result(const Config& c, const fs::path& stem, const std::string& method,
-    double ms, std::span<const Pixel> pixels, std::ostream& csv)
+    unsigned spp, double ms, std::span<const Pixel> pixels, std::ostream& csv)
 {
     const auto [w, h] = c.extent;
     RGB32fImage image{w, h, {}};
@@ -76,12 +77,12 @@ void save_result(const Config& c, const fs::path& stem, const std::string& metho
                     m2 += (std::max)(0.0f, s.m2);
                 }
             const double channels = 3.0 * area.width * area.height;
-            csv << method << ',' << name << ',' << region << ',' << c.spp << ','
+            csv << method << ',' << name << ',' << region << ',' << spp << ','
                 << c.max_bounces << ',' << c.seed << ',' << ms << ',' << sum / channels << ',';
-            if (c.spp > 1)
+            if (spp > 1)
             {
-                const double variance = m2 / (channels * (c.spp - 1));
-                csv << variance << ',' << std::sqrt(variance / c.spp);
+                const double variance = m2 / (channels * (spp - 1));
+                csv << variance << ',' << std::sqrt(variance / spp);
             }
             else csv << ',';
             csv << '\n';
@@ -110,18 +111,13 @@ int run(const std::filesystem::path& path, const std::filesystem::path& modules)
     optix_backend::DeviceContext optix(context, c.device.optix_validation);
     const auto module = cuda::read_binary_file(modules / u8"" RENDERER_EON_PATH_TRACER_MODULE_PATH);
     constexpr optix_backend::TriangleHitgroup hitgroups[] = {{.closest_hit = "__closesthit__eon"}};
-    optix_backend::TrianglePipeline pipeline(optix, module,
-        {"__raygen__eon", "__miss__black", hitgroups, 10});
     optix_scene::TriangleScene geometry(source.geometry, optix, stream,
         [](const scene::MeshInstance&) { return 0u; });
-    optix_backend::TriangleShaderBindingTable sbt;
     optix_scene::SurfaceTables surfaces;
-    sbt.upload(pipeline, stream);
     surfaces.upload(source, geometry.meshes(), stream);
     cuda::synchronize_stream(stream);
     geometry.release_build_inputs();
     surfaces.release_upload();
-    sbt.release_upload();
 
     const auto [width, height] = c.extent;
     const auto n = std::size_t{width} * height;
@@ -131,12 +127,14 @@ int run(const std::filesystem::path& path, const std::filesystem::path& modules)
     cuda::Event start(context, CU_EVENT_DEFAULT), stop(context, CU_EVENT_DEFAULT);
     auto stem = c.output.path;
     stem.replace_extension();
-    stem += "_s" + std::to_string(c.spp) + "_b" + std::to_string(c.max_bounces)
-        + "_seed" + std::to_string(c.seed);
+    if (c.target_gpu_ms) stem += "_t" + std::to_string(*c.target_gpu_ms) + "ms";
+    else stem += "_s" + std::to_string(c.spp);
+    stem += "_b" + std::to_string(c.max_bounces) + "_seed" + std::to_string(c.seed);
     if (!stem.parent_path().empty()) fs::create_directories(stem.parent_path());
     auto csv_path = stem;
     if (c.integrator) csv_path += *c.integrator == Integrator::pt ? "_pt" : "_nee_mis";
-    if (c.sampler) csv_path += *c.sampler == Sampler::cosine ? "_cosine" : "_cltc_uniform";
+    for (const auto& [name, sampler] : samplers)
+        if (c.sampler == sampler) csv_path += "_" + std::string(name);
     csv_path += "_stats.csv";
     std::ofstream csv;
     csv.exceptions(std::ios::failbit | std::ios::badbit);
@@ -144,40 +142,70 @@ int run(const std::filesystem::path& path, const std::filesystem::path& modules)
     csv.precision(12);
     csv << "method,image,region,spp,max_bounces,seed,gpu_ms,mean_channel,mean_sample_variance,estimated_rmse\n";
 
-    for (auto integrator : {Integrator::pt, Integrator::nee_mis})
-    for (auto sampler : {Sampler::cosine, Sampler::cltc_uniform})
+    for (const auto& [name, sampler] : samplers)
     {
-        if ((c.integrator && *c.integrator != integrator) || (c.sampler && *c.sampler != sampler))
-            continue;
-        const std::string method = std::string(integrator == Integrator::pt ? "pt_" : "nee_mis_")
-            + (sampler == Sampler::cosine ? "cosine" : "cltc_uniform");
-        std::cout << "Rendering " << method << " (" << c.spp << " spp)" << std::endl;
-        const auto launch = [&](unsigned first, unsigned count)
-        {
-            const LaunchParams p{reinterpret_cast<Pixel*>(results.device_ptr()), width, height,
-                geometry.handle(), surfaces.view(), camera_data, light, c.seed, c.max_bounces,
-                first, count, sampler, integrator};
-            cuda::copy_host_to_device(parameters.view(), std::as_bytes(std::span(&p, 1)));
-            cuda::record_event(start, stream);
-            optix_backend::check_optix(optixLaunch(pipeline.handle(), stream.handle(),
-                parameters.device_ptr(), sizeof(p), &sbt.table(), width, height, 1), "optixLaunch");
-            cuda::record_event(stop, stream);
-            cuda::synchronize_event(stop);
-            return cuda::elapsed_time_ms(start, stop);
-        };
+        // sampler を省略した既存 JSON は従来通り二手法だけを実行する．
+        if (sampler == Sampler::all) continue;
+        if (!c.sampler && sampler == Sampler::atc5_t0_safe) continue;
+        if (c.sampler && *c.sampler != Sampler::all && *c.sampler != sampler) continue;
 
-        // 統計の初期化は first = 0 の launch 内で行う．ウォームアップの値は残さない．
-        launch(0, 1);
-        double ms = 0;
-        for (unsigned first = 0; first < c.spp; )
+        const auto raygen = "__raygen__" + std::string(name);
+        optix_backend::TrianglePipeline pipeline(optix, module,
+            {raygen.c_str(), "__miss__black", hitgroups, 10});
+        optix_backend::TriangleShaderBindingTable sbt;
+        sbt.upload(pipeline, stream);
+        cuda::synchronize_stream(stream);
+        sbt.release_upload();
+
+        for (auto integrator : {Integrator::pt, Integrator::nee_mis})
         {
-            const unsigned count = (std::min)(4u, c.spp - first);
-            ms += launch(first, count);
-            first += count;
+            if (c.integrator && *c.integrator != integrator) continue;
+            const auto method = (integrator == Integrator::pt ? "pt_" : "nee_mis_") + std::string(name);
+            const auto launch = [&](std::uint64_t seed, unsigned first, unsigned count)
+            {
+                const LaunchParams p{reinterpret_cast<Pixel*>(results.device_ptr()), width, height,
+                    geometry.handle(), surfaces.view(), camera_data, light, seed, c.max_bounces,
+                    first, count, integrator};
+                cuda::copy_host_to_device(parameters.view(), std::as_bytes(std::span(&p, 1)));
+                cuda::record_event(start, stream);
+                optix_backend::check_optix(optixLaunch(pipeline.handle(), stream.handle(),
+                    parameters.device_ptr(), sizeof(p), &sbt.table(), width, height, 1), "optixLaunch");
+                cuda::record_event(stop, stream);
+                cuda::synchronize_event(stop);
+                return cuda::elapsed_time_ms(start, stop);
+            };
+            const auto measure = [&](std::uint64_t seed, unsigned spp)
+            {
+                double ms = 0;
+                for (unsigned first = 0; first < spp; )
+                {
+                    const unsigned count = (std::min)(4u, spp - first);
+                    ms += launch(seed, first, count);
+                    first += count;
+                }
+                return ms;
+            };
+
+            // 各 measure の first = 0 で統計を初期化する．本番の経路長で終了条件を変えない．
+            launch(c.seed, 0, 1);
+            unsigned spp = c.spp;
+            auto output = stem;
+            if (c.target_gpu_ms)
+            {
+                const double pilot = measure(c.seed ^ (std::uint64_t{1} << 63), c.spp);
+                if (!(pilot > 0.0)) throw std::runtime_error("Invalid pilot timing");
+                const double estimate = std::round(*c.target_gpu_ms * double(c.spp) / pilot);
+                if (!(estimate >= 2 && estimate <= (std::numeric_limits<unsigned>::max)()))
+                    throw std::runtime_error("Cannot estimate a valid spp count. Check target_gpu_ms.");
+                spp = static_cast<unsigned>(estimate);
+                output += "_s" + std::to_string(spp);
+            }
+            std::cout << "Rendering " << method << " (" << spp << " spp)" << std::endl;
+            const double ms = measure(c.seed, spp);
+            cuda::copy_device_to_host(std::as_writable_bytes(std::span(pixels)), results.view());
+            save_result(c, output, method, spp, ms, pixels, csv);
+            std::cout << method << "  " << ms << " ms (GPU)\n";
         }
-        cuda::copy_device_to_host(std::as_writable_bytes(std::span(pixels)), results.view());
-        save_result(c, stem, method, ms, pixels, csv);
-        std::cout << method << "  " << ms << " ms (GPU)\n";
     }
     csv.close();
     std::cout << "Saved " << csv_path << '\n';

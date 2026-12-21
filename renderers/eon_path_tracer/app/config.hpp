@@ -5,12 +5,22 @@
 #include <renderer/camera/settings.hpp>
 #include <renderer/image_export/export_settings.hpp>
 #include <renderer/scene_io/scene_settings.hpp>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string_view>
+#include <utility>
 
 namespace renderer::eon_path_tracer
 {
+// ホスト側の実行条件．all だけは複数の raygen を順番に実行する．
+enum class Sampler { cosine, cltc_uniform, atc5_t0_safe, all };
+inline constexpr std::array<std::pair<std::string_view, Sampler>, 4> samplers{{
+    {"cosine", Sampler::cosine}, {"cltc_uniform", Sampler::cltc_uniform},
+    {"atc5_t0_safe", Sampler::atc5_t0_safe}, {"all", Sampler::all}
+}};
+
 struct Region
 {
     unsigned x{}, y{}, width{}, height{};
@@ -21,6 +31,7 @@ struct Config
     app_support::DeviceSettings device;
     ImageExtent extent{};
     unsigned spp = 50;
+    std::optional<unsigned> target_gpu_ms;
     unsigned max_bounces = 50;
     std::uint64_t seed = 1;
     std::optional<Sampler> sampler;
